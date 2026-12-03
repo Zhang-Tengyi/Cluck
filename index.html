@@ -1138,6 +1138,12 @@ details > *, details > * *{box-sizing:border-box}
 .jd-row.gap{box-shadow:inset 3px 0 0 var(--amber);padding-left:8px}
 .jd-rank{display:inline-block;min-width:1.4em;font-weight:700;color:var(--amber)}
 .jd-legend{margin:0 0 6px;line-height:2}
+/* v1.80.9：年限按学历分的 JD */
+.jd-deg-chips{margin:6px 0 4px}
+.jd-deg-list{margin-top:4px}
+.jd-deg-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px;padding:5px 0;border-top:1px solid var(--line)}
+.jd-deg-row>span:first-child{font-weight:600;color:var(--ink);min-width:6em}
+.jd-deg-y{color:var(--muted)}
 .jd-legend .jd-ev{display:inline-block;min-width:0;padding:2px 8px;font-size:11.5px;cursor:default}
 .jd-ev.ev-u{border-style:dashed}
 .jd-how ol li{margin-bottom:4px}
@@ -1233,7 +1239,7 @@ details>summary{cursor:pointer;font-weight:600;color:var(--ink2)}
 <button data-act="tab" data-v="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>我的</span></button>
 </nav>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script>window.__BUILD__={"pwa": true, "version": "1.80.8"};</script>
+<script>window.__BUILD__={"pwa": true, "version": "1.80.9"};</script>
 <script>
 const SCENE_SRC = {"day": "scenes/day.webp", "night": "scenes/night.webp", "garage": "scenes/garage.webp", "factory": "scenes/factory.webp", "forest": "scenes/forest.webp", "forestN": "scenes/forestN.webp", "gday": "scenes/gday.webp", "gnight": "scenes/gnight.webp", "gforest": "scenes/gforest.webp", "gforestN": "scenes/gforestN.webp", "amuse": "scenes/amuse.webp", "amuseN": "scenes/amuseN.webp", "moon": "scenes/moon.webp", "gas": "scenes/gas.webp", "gasN": "scenes/gasN.webp"};
 const SCENE_FRONT = {"day": "", "night": "", "garage": "", "factory": "", "forest": "", "forestN": "", "gday": "scenes/gday_front.webp", "gnight": "scenes/gnight_front.webp", "gforest": "scenes/gforest_front.webp", "gforestN": "scenes/gforestN_front.webp", "amuse": "scenes/amuse_front.webp", "amuseN": "scenes/amuseN_front.webp", "moon": "scenes/moon_front.webp", "gas": "scenes/gas_front.webp", "gasN": "scenes/gasN_front.webp"};
@@ -2748,8 +2754,107 @@ function meaningCheck(target, alts, said){
   const neg = arr => arr.includes("not") || arr.includes("never") || arr.includes("no");
   const negOk = [target].concat(alts || []).some(c => neg(tokens(c)) === neg(raw));
   best.ok = best.n >= 2 && best.coverage >= 0.8 && negOk;
+  /* v1.80.9：关键词都说到了，但主语和宾语对调了（I hired the company ↔ The company hired me）：意思是反的，不算对上 */
+  if (best.ok){ const sw = roleSwapAll(target, alts, said); if (sw){ best.ok = false; best.swap = sw; } }
   return best;
 }
+/* ---------- v1.80.9：意思反了（主语和宾语对调了） ----------
+   参考 I meet most of the requirements for this role，说成 This position meets most of my requirements：逐词对比以前只会说“这里是 I（你说的是 this）”“多了：role”，
+   还会给出错的“动词不加 -s”；“意思对上了”只看关键词说没说到，I hired the company 也算对上了 The company hired me。
+   这里认：同一个动词，参考说法的主语跑到了你说的动词后面（I → me / my），你说的主语在参考说法的动词后面（this position ↔ this role）。
+   本来就能对调、意思不变的不算：meet 某人、match、fit、work with……这类、be / have、被动句、each other */
+const RS_SUBJ = new Set(["i", "you", "he", "she", "we", "they"]);
+const RS_PERS = {i:"1s", me:"1s", my:"1s", mine:"1s", myself:"1s", we:"1p", us:"1p", our:"1p", ours:"1p", ourselves:"1p", you:"2", your:"2", yours:"2", yourself:"2", yourselves:"2",
+  he:"3m", him:"3m", his:"3m", himself:"3m", she:"3f", her:"3f", hers:"3f", herself:"3f", they:"3p", them:"3p", their:"3p", theirs:"3p", themselves:"3p"};
+const RS_DET = new Set(["the", "a", "an", "this", "that", "these", "those", "my", "your", "his", "her", "our", "their", "its", "every", "each", "some", "any", "another", "both", "all", "most", "many", "several"]);
+const RS_DEM = new Set(["this", "that", "these", "those"]);
+const RS_LEAD = new Set(["well", "so", "yes", "yeah", "yep", "sure", "ok", "actually", "honestly", "basically", "oh", "and", "but", "also", "now", "right", "|"]);
+const RS_QAUX = new Set(["can", "could", "will", "would", "do", "does", "did", "should", "may", "might", "shall", "must"]);
+const RS_WH = new Set(["what", "who", "whom", "which", "why", "how", "when", "where", "whose"]);
+const RS_BE = new Set(["am", "is", "are", "was", "were", "be", "been", "being", "get", "gets", "got", "gotten", "getting"]);
+const RS_CHAIN = new Set(["do", "does", "did", "will", "would", "can", "could", "should", "may", "might", "must", "shall", "have", "has", "had", "am", "is", "are", "was", "were", "be", "been", "being",
+  "not", "to", "going", "gonna", "just", "also", "really", "always", "never", "often", "usually", "already", "still", "actually", "definitely", "probably", "sometimes", "even", "only", "ever", "recently", "finally", "all"]);
+const RS_PREP = new Set(["of", "in", "on", "at", "for", "with", "from", "by", "about", "as", "into", "onto", "over", "to", "through", "after", "before", "under", "between", "without", "within", "during", "around", "across", "against", "toward", "towards", "up", "down", "out", "off", "back", "than", "like"]);
+const RS_CONJ = new Set(["|", "and", "but", "so", "because", "or", "when", "if", "while", "although", "though", "since", "until", "unless", "whereas", "who", "which"]);
+const RS_FUNC = new Set([...RS_DET, ...Object.keys(RS_PERS), ...RS_CHAIN, ...RS_PREP, ...RS_CONJ, ...RS_WH, "it", "its", "there", "here", "no", "very", "too", "then", "um", "uh", "ok", "yes", "yeah", "well", "please"]);
+/* 本来就能对调的（意思不变）：和谁一起、彼此之间的；meet 只有“满足要求、期限……”时才有方向 */
+const RS_SYM = new Set(["meet", "marry", "date", "match", "fit", "suit", "resemble", "equal", "agree", "disagree", "collaborate", "cooperate", "partner", "chat", "talk", "speak", "argue", "fight", "compete", "play", "race",
+  "hug", "kiss", "share", "split", "trade", "exchange", "swap", "switch", "rent", "lease", "connect", "coordinate", "communicate", "interact", "negotiate", "sync", "align", "be", "have", "become", "seem", "appear", "sound", "feel", "remain", "stay"]);   /* look 只有 look like 才能对调（look forward to 有方向） */
+const RS_REQ = /^(requirements?|needs?|expectations?|deadlines?|standards?|criteria|criterion|qualifications?|goals?|targets?|demands?|specs?|specifications?|conditions?|thresholds?|quotas?|bar)$/;
+function rsTok(s, user){ const out = []; for (const g of String(s || "").split(/[,;:.!?…]+|\s[—–-]\s/)){ const t = tokens(g, user); if (!t.length) continue; if (out.length) out.push("|"); out.push(...t); } return out; }
+const rsN = w => CMP_SAME[w] || w;
+function rsIdent(span){
+  if (span.length === 1 && RS_SUBJ.has(span[0])) return {p: RS_PERS[span[0]], txt: span[0]};
+  if (!span.length || span.length > 5) return null;
+  for (let i = 0; i < span.length; i++){ const w = span[i]; if (i === 0 && RS_DET.has(w)) continue; if (w === "of" || (i > 0 && /^(the|a|an)$/.test(w))) continue; if (RS_FUNC.has(w)) return null; }
+  const det = RS_DET.has(span[0]) ? span[0] : "", of = span.indexOf("of"), content = span.filter((w, i) => !(i === 0 && det) && w !== "of" && !/^(the|a|an)$/.test(w));
+  if (!content.length) return null;
+  const pre = of > 0 ? span.slice(0, of).filter((w, i) => !(i === 0 && det) && !/^(the|a|an)$/.test(w)) : content;
+  return {head: (pre.length ? pre : content)[(pre.length ? pre : content).length - 1], det, txt: span.join(" ")};
+}
+/* 一句话里所有说得通的“主语 + （助动词）+ 动词”的分法：主语是一个代词，或者五个词以内的名词短语 */
+function rsParses(toks){
+  let i = 0; while (i < toks.length && (RS_LEAD.has(toks[i]) || FILLER.has(toks[i]))) i++;
+  if (i >= toks.length || RS_WH.has(toks[i])) return [];
+  let qa = ""; if (RS_QAUX.has(toks[i]) && toks[i + 1] && (RS_SUBJ.has(toks[i + 1]) || RS_DET.has(toks[i + 1]))){ qa = toks[i]; i++; }   /* 问句：Can you …、Could I … */
+  const s0 = i, out = [], ends = RS_SUBJ.has(toks[s0]) ? [s0 + 1] : Array.from({length: 5}, (_, k) => s0 + 1 + k);
+  for (const e of ends){ if (e >= toks.length) break; const span = toks.slice(s0, e); if (span.includes("|")) break;
+    const id = rsIdent(span); if (!id) continue;
+    let k = e; const chain = []; while (k < toks.length && RS_CHAIN.has(toks[k])){ chain.push(toks[k]); k++; }
+    const v = toks[k]; if (!v || RS_FUNC.has(v)) continue;
+    const reg = []; for (let z = k + 1; z < toks.length && !RS_CONJ.has(toks[z]); z++) reg.push(toks[z]);
+    out.push({id, chain, v, reg, qa, s0, e, end: k + 1 + reg.length}); }
+  return out;
+}
+function rsHas(id, reg){ if (id.p) return reg.some(w => RS_PERS[w] === id.p);
+  if (reg.some(w => wordsMatch(rsN(id.head), rsN(w)))) return true;
+  if (id.det && RS_DEM.has(id.det)){ const j = reg.indexOf(id.det); if (j >= 0 && reg[j + 1] && !RS_FUNC.has(reg[j + 1])) return true; }   /* this position ↔ this road（读音不清）也对得上 */
+  return false; }
+function rsSame(a, b){ if (a.p || b.p) return a.p === b.p; return wordsMatch(rsN(a.head), rsN(b.head)); }
+const rsSForm = v => /(s|x|z|ch|sh|o)$/.test(v) ? v + "es" : /[^aeiou]y$/.test(v) ? v.slice(0, -1) + "ies" : v + "s";
+const rsShow = p => { const t = fixI([p.qa].concat(p.id.txt.split(" "), p.chain, [p.v]).filter(Boolean).join(" ")); return t.charAt(0).toUpperCase() + t.slice(1); };
+/* 返回 null（比不了）、"same"（同一个动词、主语也一样：没对调）或者对调的说明 */
+function roleSwap(ref, said){
+  const A = rsTok(ref, false), B = rsTok(said, true);
+  if (/\b(each other|one another)\b/.test(A.join(" ") + " " + B.join(" "))) return null;
+  const PA = rsParses(A), PB = rsParses(B);
+  for (const pa of PA) for (const pb of PB){
+    if (!wordsMatch(pa.v, pb.v)) continue;
+    /* 得像个动词：至少一边主语是代词、前面有助动词 / to，或者词形有变化（-s、-ed、不规则过去式）；Good luck on your exam 里的 luck 不算 */
+    const isV = p => !!p.id.p || p.chain.length > 0 || !!p.qa || /(s|ed)$/.test(p.v) || (!!IRR2_LEMMA[p.v] && IRR2_LEMMA[p.v] !== p.v);
+    if (!isV(pa) && !isV(pb)) continue;
+    const st = [...stemSet(pa.v), ...stemSet(pb.v)];
+    if (st.some(x => RS_SYM.has(x) && !(x === "meet" && pa.reg.concat(pb.reg).some(w => RS_REQ.test(w))))) return null;   /* 能对调的动词：不管 */
+    if (pa.reg[0] === "with" || pb.reg[0] === "with" || pa.reg.includes("together") || pb.reg.includes("together")) return null;
+    if (st.includes("look") && (pa.reg[0] === "like" || pb.reg[0] === "like")) return null;
+    const pass = p => (p.chain.some(w => RS_BE.has(w)) && /(ed|en|wn|ne)$|^(made|told|paid|sent|met|hit|put|set|cut|let|held|kept|left|lost|built|bought|brought|caught|taught|thought|found|heard|led|read|said|sold|spent|stood|understood|won)$/.test(p.v));
+    if (pass(pa) || pass(pb)) return null;   /* 被动句：I was hired by Acme = Acme hired me */
+    if (rsSame(pa.id, pb.id)) return "same";
+    if (!(rsHas(pa.id, pb.reg) && rsHas(pb.id, pa.reg))) return "other";
+    /* 对调了：参考说法的主语在你说的动词后面，你说的主语在参考说法的动词后面 */
+    const refSubj = fixI(pa.id.txt), saidSubj = fixI(pb.id.txt), refShow = rsShow(pa), saidShow = rsShow(pb);
+    const sing = !pb.id.p ? (!/s$/.test(pb.id.head) && !/^(these|those|both|all|many|several|most|some)$/.test(pb.id.det)) : /^3[mf]$/.test(pb.id.p);
+    const agree = sing && !pb.chain.length && !pb.qa && !/(s|ed)$/.test(pb.v) && (!IRR2_LEMMA[pb.v] || IRR2_LEMMA[pb.v] === pb.v);   /* 你那样说的话，动词和你的主语也没对上（This road meet） */
+    /* 两边对调的名词读音像、拼写不一样（this road ↔ this role）：多半是发音 */
+    let pron = null;
+    if (!pb.id.p && pb.id.det && RS_DEM.has(pb.id.det)){ const j = pa.reg.indexOf(pb.id.det), w = j >= 0 ? pa.reg[j + 1] : "";
+      if (w && !wordsMatch(rsN(w), rsN(pb.id.head)) && classifySub(w, pb.id.head) === "pron") pron = {said: pb.id.head, want: w}; }
+    const why = `英语靠词序分清谁对谁做：动词前面的是做这件事的（主语），后面的是被做的（宾语）。主语和宾语一对调，意思就反了。这句要用 ${refSubj} 当主语。` + (agree ? `就算按你这样说，主语是 ${saidSubj}，${pb.v} 也要加 -s：${rsSForm(pb.v)}。` : "");
+    const hints = [`意思反了：主语用 ${refSubj}，不是 ${saidSubj}`].concat(pron ? [`${pron.said} 可能没说清楚，注意发音`] : []);
+    return {refSubj, saidSubj, refShow, saidShow, verb: pa.v, pron, agree, why, hints,
+      msg: `意思反了：要说的是“${refShow} …”，你说成了“${saidShow} …”`,
+      refW: A.slice(pa.s0, pa.end), saidW: B.slice(pb.s0, pb.end)};
+  }
+  return null;
+}
+/* 几种说法里：只要和其中一种同一个动词、主语也一样，就不算对调；有一种对调了、又没有对得上的，才算 */
+function roleSwapAll(t, alts, said){ let hit = null; for (const c of [t].concat(alts || [])){ let r = null; try { r = roleSwap(c, said); } catch (e) { r = null; } if (r === "same") return null; if (r && r !== "other" && !hit) hit = r; } return hit; }
+/* compareSaid 的提示：对调带出来的那几条（逐词对比的“这里是 I”“多了：role”、错的“不加 -s”）换成一条讲清楚的；别的地方的错照留 */
+function swapNotes(sw, notes){ const set = ws => new Set(ws.flatMap(w => { w = String(w).toLowerCase(); return [w, rsN(w)]; })), rw = set(sw.refW), bw = set(sw.saidW);   /* 逐词对比时 position 当成 role 比 */
+  const keep = (notes || []).filter(n => { if (/可能是识别把你说的听错了/.test(n.msg || "")) return false; const a = String(n.said || "").toLowerCase(), b = String(n.want || "").toLowerCase(); if (!a && !b) return true; return !((a && bw.has(a)) || (b && rw.has(b))); });
+  const head = [{k:"swap", msg: sw.msg, why: sw.why, said: sw.saidShow + " …", want: sw.refShow + " …"}];
+  if (sw.pron) head.push({k:"pron", msg:`听起来像 ${sw.pron.said}，目标是 ${sw.pron.want}，可能是发音`, said: sw.pron.said, want: sw.pron.want});
+  return head.concat(keep).slice(0, 4); }
 /* 有没有用上要练的词（词组按顺序找，中间可以隔别的词；took/take、words/word 都算） */
 function hasWord(said, word){
   const w = cmpTok(word, false), u = mergeTo(cmpTok(said, true), w); if (!w.length) return true;
@@ -3429,7 +3534,7 @@ function battlePickOrder(entries){
 }
 
 const CORE = {wordDiff, nearMiss, soundSim, sndKey, battlePlan, battleFirst, battleSpecial, battleTicks, battleBeats, battleRef, battleOutcome, battlePickOrder, BAT_DMG,TAGS,TYPE_LABEL,TENSE_NOTE,tagKey,dstr,dnum,nstr,splitAlts,shuffle,hash,buildCatalog,INTERVALS,MASTERED_BOX,srsRate,
-  tokens,lcsOps,compareSaid,meaningCheck,speechFlags,hasWord,wordsMatch,speakEN,thoughtGroups,pronTip,splitSentences,chunkLex,findChunks,sayVariants,chunkSentence,hintNotes,acrFixHints,classifySub,gramPair,pairGaps,sentenceFlags,WHY,mixWhy,mixFam,MIX_WHY,MIX_RULE_FAM,pastOf,regPast,lev,parseImport,checkWriting,checkPast,dayDone,computeStreak,tagAgg,
+  tokens,lcsOps,compareSaid,meaningCheck,roleSwap,roleSwapAll,speechFlags,hasWord,wordsMatch,speakEN,thoughtGroups,pronTip,splitSentences,chunkLex,findChunks,sayVariants,chunkSentence,hintNotes,acrFixHints,classifySub,gramPair,pairGaps,sentenceFlags,WHY,mixWhy,mixFam,MIX_WHY,MIX_RULE_FAM,pastOf,regPast,lev,parseImport,checkWriting,checkPast,dayDone,computeStreak,tagAgg,
   buildSession,diversify,interleave,pickQuestions,IRR,SESSION_CFG,jobTrackKey,jobStatusKey,jobDateKey,jobRealDate,fillerCount,mergeImports,jobGuessTrack,jobGuessCh,jobRoundKey,jobResultKey};
 
 
@@ -3465,6 +3570,8 @@ function compareSaid(t, alts, said){
   try { if (r && !r.exact && alts && alts.length && r.text !== t){ const r0 = compareSaid0(t, [], said); if (r0 && r0.score >= r.score - 0.05){ r.ops = r0.ops; r.notes = r0.notes; r.text = r0.text; } } } catch (e) {}
   try { if (r && r.notes) r.notes = acrFixNotes(r.notes, r.ops).map(n => Object.assign({}, n, {msg: fixI(n.msg), said: n.said === "i" ? "I" : n.said, want: n.want === "i" ? "I" : n.want})); } catch (e) {}
   if (r && r.level === "off" && !r.exact && nearMiss(t, alts, said)){ r.near = true; r.nearN = Math.min(...[t].concat(alts || []).map(x => wordDiff(x, said).errs)); }
+  /* v1.80.9：意思反了（主语和宾语对调）：不算“只差一点”“差一点”，也不是识别听错；提示换成讲清楚的一条（第二遍前的提示在 swap.hints） */
+  try { if (r && !r.exact && !r.restart && said){ const sw = roleSwapAll(t, alts, said); if (sw){ r.swap = sw; if (r.level === "close") r.level = "off"; r.near = false; delete r.nearN; r.sound = false; r.notes = swapNotes(sw, r.notes); } } } catch (e) {}
   return r;
 }
 
@@ -4914,7 +5021,7 @@ class CardStage {
         wHint = `意思对了，但这张卡练的就是这个说法本身：${ws.slice(0, 8).map(w => w[0] + "…").join(" ")}${ws.length > 8 ? " …" : ""}（${ws.length} 个词）`; } }
     if (cmp && cmp.free && freeFl) this.flags = freeFl;
     if (cmp && !cmp.exact && this.phase === "prompt" && !this.tries){
-      const hints = wHint ? [wHint] : (this.mean || cmp.free) ? this.flags.map(f => f.msg).slice(0, 3) : K.acrFixHints(K.hintNotes(cmp.ops), cmp.ops);
+      const hints = wHint ? [wHint] : (this.mean || cmp.free) ? this.flags.map(f => f.msg).slice(0, 3) : cmp.swap ? cmp.swap.hints.slice() : K.acrFixHints(K.hintNotes(cmp.ops), cmp.ops);   /* v1.80.9：意思反了：提示主语用谁（逐词对比的提示都是对调带出来的） */
       if (hints.length){ this.tries = 1; this.hints = hints; this.hintMode = cmp.free && !wHint ? "free" : (this.mean || cmp.free) && !wHint ? "flags" : "diff"; this.firstSaid = this.said; this.firstCmp = cmp; Snd.bad(); vib([25,30,25]); this.phase = "retry"; if (RUN.game && typeof GAME !== "undefined" && GAME.idleArm) try { GAME.idleArm(this); } catch (e) {}; this.render(); return; }
     }
     this.cmp = cmp || (this.phase === "retry" ? this.firstCmp : null);
@@ -4946,7 +5053,7 @@ class CardStage {
   verdictLabel(){
     const cmp = this.cmp; if (!cmp) return "";
     const meaning = this.mean && !cmp.exact;
-    return this.misrec ? "按你说对算（识别有误）" : this.mine && cmp.exact ? "按你的说法算对" : cmp.free ? (cmp.exact ? "用上了，规则没查出问题" : cmp.level === "close" ? "用上了，有几处可能有问题" : cmp.short ? "用上了这个词，但还不是一整句" : "这句没用上要练的词") : meaning ? (this.flags.length ? "意思对上了，有几处可能有问题" : "意思对上了，说法和参考不一样") : (cmp.near ? `只差一点：有 ${cmp.nearN} 个词不一样` : {exact:"完全正确", close:"差一点", off:"和参考说法差别比较大"}[cmp.level]);
+    return this.misrec ? "按你说对算（识别有误）" : this.mine && cmp.exact ? "按你的说法算对" : cmp.free ? (cmp.exact ? "用上了，规则没查出问题" : cmp.level === "close" ? "用上了，有几处可能有问题" : cmp.short ? "用上了这个词，但还不是一整句" : "这句没用上要练的词") : meaning ? (this.flags.length ? "意思对上了，有几处可能有问题" : "意思对上了，说法和参考不一样") : cmp.swap ? "意思反了" : (cmp.near ? `只差一点：有 ${cmp.nearN} 个词不一样` : {exact:"完全正确", close:"差一点", off:"和参考说法差别比较大"}[cmp.level]);
   }
   /* v1.78.0：存起来问 AI 时带上 app 的判断：判了什么、第一遍判了什么、给了哪些提示（发给 AI 时让它一起检查判断对不对） */
   appJudge(){
@@ -4956,7 +5063,7 @@ class CardStage {
     (this.flags || []).forEach(f => push(f.msg)); if (gc) gc.must.concat(gc.opt).forEach(i => push(`“${i.text}”：${i.msg}`));
     return {v:this.verdictLabel(), v1: this.tries && this.firstSaid ? this.firstLabel() : "", tips:tips.slice(0, 6), hint: this.tries ? (this.hints || []).slice(0, 3) : [], typed: !!this.typed};
   }
-  firstLabel(){ const f = this.firstCmp; return f ? (f.near || f.level === "close" ? "差一点" : f.level === "exact" ? "完全正确" : "不对") : ""; }
+  firstLabel(){ const f = this.firstCmp; return f ? (f.swap ? "意思反了" : f.near || f.level === "close" ? "差一点" : f.level === "exact" ? "完全正确" : "不对") : ""; }
   revealHTML(){
     const c = this.card, t = this.target(), cmp = this.cmp;
     const P = x => `<span data-noi18n>${esc(x)}</span>`;   /* v1.78.0：题目（要说成英文的中文）英文界面也不翻：以前“我已经毕业了。”被词典换成了 I've already graduated. */
@@ -12219,15 +12326,29 @@ const BT = (() => {
       return new Promise(res => { const step = now => { if (!A.cm){ A.cmDX = 0; res(); return; } const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3); A.cmDX = from + (to - from) * e; A.cm.layout(); if (k < 1) requestAnimationFrame(step); else res(); }; requestAnimationFrame(step); });
     }
     A.slideCode = slideCode;
+    /* v1.80.9：站稳以后量一次：镜头退到底（55%）还超出画面，就把怪平移进来。只量、只挪怪，不重排整个舞台（免得打断正在出的招）；正在冲过去、被打退时过一会儿再量 */
+    function settleFit(at, n){ try { if (A.cmAt !== at || !A.cm || A.camFit !== true || A.giant) return;
+        if (A.cmDX){ if (n < 5) setTimeout(() => settleFit(at, n + 1), 400); return; }
+        if ((A.camK || 1) > 0.551) return;   /* 镜头还没退到底：前面的 layout 自己会退 */
+        const W = stage.clientWidth, mg = W * 0.03, b = A.cm.box(); if (!b || !b.w) return;
+        const lft = mg - b.x, rgt = b.x + b.w - (W - mg), cap = W * 0.08, cur = A.cmFitDX || 0;
+        const want = Math.max(-cap, Math.min(cap, cur + (lft > 2 ? lft + 2 : rgt > 2 ? -(rgt + 2) : 0)));
+        if (Math.abs(want - cur) > 1) fitSlide(want); } catch (e) {} }
+    /* v1.80.9：镜头退到底还超出画面时，把怪平移进来（A.cmFitDX，和冲过去用的 A.cmDX 分开，换对手时清零） */
+    function fitSlide(to){ const from = A.cmFitDX || 0, t0 = performance.now(), cm = A.cm;
+      const step = now => { if (!A.cm || A.cm !== cm) return; const k = Math.min(1, (now - t0) / 300), e = 1 - Math.pow(1 - k, 3); A.cmFitDX = from + (to - from) * e; try { A.cm.layout(); } catch (er) {} if (k < 1) requestAnimationFrame(step); };
+      if (reduced()){ A.cmFitDX = to; try { A.cm.layout(); } catch (er) {} return; } requestAnimationFrame(step); }
     /* 换对手之前，先把代码怪物收掉 */
-    A.dropCode = () => { if (A.cm){ try { A.cm.destroy(); } catch (e) {} A.cm = null; } A.cmDX = 0; ghost.hidden = false; ghost.classList.remove("codemon"); };
+    A.dropCode = () => { if (A.cm){ try { A.cm.destroy(); } catch (e) {} A.cm = null; } A.cmDX = 0; A.cmFitDX = 0; ghost.hidden = false; ghost.classList.remove("codemon"); };
     A.setEnemyCode = m => { A.camK = 1; A._refitN = 0; A.monRel = 0; setTimeout(() => { try { if (A.camFit === true) layout(); } catch (e) {} }, 80);   /* 换对手：重新算镜头，出场后整个舞台再排一次（量怪的外框） */
+      /* v1.80.9：出场的过渡动作做完、站稳以后再量一次（镜头退到底还超出画面时，要按站稳的样子往里挪） */
+      const cmAt = A.cmAt = performance.now(); setTimeout(() => settleFit(cmAt, 0), 520);
       A.dropCode(); ghost.getAnimations().forEach(a => a.cancel());
       ghost.hidden = true; ghost.monster = m; ghost.rig = null; ghost.poseImgs = null; ghost.classList.add("monster", "codemon"); ghost.classList.remove("still", "hover", "landed");
       A.shields = 0; paintShields();
       A.cm = TuokouMonsters.create(m.code, {
         host: stage,
-        foot: () => ({x: stage.clientWidth * A.spots[0] + (A.cmDX || 0), y: stage.clientHeight * (1 - A.groundPct / 100)}),
+        foot: () => ({x: stage.clientWidth * A.spots[0] + (A.cmDX || 0) + (A.cmFitDX || 0), y: stage.clientHeight * (1 - A.groundPct / 100)}),
         /* v1.69.6：按主角实际画出来的起手式高度、按比例（普通：怪 cm ÷ 主角 cm × r；巨大化：怪 giantM ÷ 主角 giantM × r），每次 layout 都重算；没在体型表里的怪照旧 */
         height: () => { const mb = MON_BODY[m.code], hb = A.heroBody || {cm:180, r:0.9, giantM:50}, base = stage.clientHeight * A.sizeNow;
           if (!mb) return base; const heroPx = base * (A.khNow || 1);
@@ -14306,6 +14427,11 @@ const BT = (() => {
           if (r2 && Math.abs(r2 - (A.monRel || 0)) > 0.02){ A.monRel = r2; again = true; }
           const W = S0.width, mg = W * 0.03, over = b ? Math.max(mg - b.x, b.x + b.w - (W - mg), 0) : 0;   /* 左右超出多少 */
           if (over > 2 && (A.camK || 1) > 0.55){ A.camK = Math.max(0.55, (A.camK || 1) * Math.max(0.85, 1 - over / Math.max(1, b.w))); again = true; }
+          /* v1.80.9：镜头已经退到底（55%）还超出（熔核龙、棱晶龙的尾巴）：站稳以后（出场 0.45 秒后、没在冲过去或被打退）把怪往画面里挪，
+             挪到留出边距再多 2 像素（待机时会轻轻晃），最多挪舞台宽的 8%（主角那边空着），0.3 秒缓动过去 */
+          else if (over > 2 && !A.cmDX && performance.now() - (A.cmAt || 0) > 450){ const lft = mg - b.x, rgt = b.x + b.w - (W - mg), cap = W * 0.08, cur = A.cmFitDX || 0;
+            const want = Math.max(-cap, Math.min(cap, cur + (lft > 2 ? lft + 2 : rgt > 2 ? -(rgt + 2) : 0)));
+            if (Math.abs(want - cur) > 1) fitSlide(want); }
           if (again && !A._refit && (A._refitN || 0) < 8){ A._refit = true; A._refitN = (A._refitN || 0) + 1; requestAnimationFrame(() => { A._refit = false; layout(); }); } } catch (e) {} }
       else if (!A.cm) A.monRel = 0;
     }
@@ -19342,22 +19468,72 @@ function jobJdLines(text){
 const JOB_CLS_RANK = {req:3, pref:2, resp:1, other:0};
 const JOB_NEG = /u\.?s\.? (?:citizen|person)|citizenship (?:is )?required|green card|permanent resident|security clearance|\bitar\b|export[- ]control|(?:not|unable to|cannot|won'?t) (?:able to )?sponsor|without (?:visa )?sponsorship|no (?:visa )?sponsorship|sponsorship (?:is )?not (?:available|offered)/i;
 const JOB_POS = /visa sponsorship (?:is )?available|will sponsor|sponsorship (?:is )?available|open to sponsor|\bstem opt\b|\bopt\b|h-?1b (?:sponsorship|transfer)/i;
-function jobJdAnalyze(apps){
+/* ---------- 年限（v1.80.5 起；v1.80.9 分开认“或者”按学历分的） ----------
+   以前：每行取第一个“N years”，几行取最小。一行里“Bachelor's degree with 3+ years, or Master's degree with 1+ year”只认到 3（第一个数）；
+   分在两行写的，又取最小的 1，所以按学历分的年限一直不准。现在一行里按“or”拆开，每一段看说的是哪个学历、几年：
+   - 没写学历的一段：接在前一段后面（Bachelor's in Mechanical or Electrical Engineering and 2+ years 里的 or 是专业）；在最前面的算“不限学历”；
+   - 只写了学历、没写年数，后面紧跟（没有逗号）“or + 学历”的：两个学历共用后面的年数（Bachelor's or Master's degree with 3+ years）；
+   - 只写了学历、没写年数的一条路（, or a PhD / or a Master's degree and project experience）：这条路 0 年。
+   几条路里出现两种以上学历（含“不限学历”）才算“按学历分”；按某个学历算时，取这个学历和更低学历的路里最少的年数 */
+const JOB_YW = {zero:0, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10};
+const JOB_DEG_W = [["phd", /\b(?:ph\.?\s?d\b\.?|doctorate|doctoral degree)/i], ["ms", /\b(?:master(?:'|’)?s?\b|m\.s\.|m\.?\s?eng\b|graduate degree|advanced degree)/i], ["bs", /\b(?:bachelor(?:'|’)?s?\b|b\.s\.|b\.?\s?eng\b|undergraduate degree|four[- ]year degree)/i]];
+const JOB_DEG_A = [["phd", /\bPhD\b/], ["ms", /\bMS(?:ME|EE|CE|E|c)?\b(?!\s*(?:Office|Excel|Word|Project|Teams|Visio|Access|Outlook|Power\s?Point|SQL|Dynamics|Windows|Azure|Fabric))/], ["bs", /\bBS(?:ME|EE|CE|E|c)?\b/]];
+const JOB_DEG_RANK = {any:0, bs:1, ms:2, phd:3};
+function jobDegsIn(t){ const out = []; for (const [d, re] of JOB_DEG_W) if (re.test(t)) out.push(d); for (const [d, re] of JOB_DEG_A) if (re.test(t) && !out.includes(d)) out.push(d); return out; }
+function jobYearsIn(t){ const l2 = t.replace(/\b(?:\d{1,2}|one|two|three|four|five)-years?\s+(?:technical\s+|associate(?:'?s)?\s+|college\s+)?(?:degrees?|programs?|diplomas?|colleges?|warranty|contracts?)\b/gi, " ");
+  const m = l2.match(/\b(\d{1,2}|zero|one|two|three|four|five|six|seven|eight|nine|ten)\s*\+?\s*(?:(?:[-–]|to)\s*(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten))?\s*\+?\s*(?:\(\d+\)\s*)?years?\b/i);
+  if (!m) return null; const y = /\d/.test(m[1]) ? +m[1] : JOB_YW[m[1].toLowerCase()]; return y != null && y <= 20 ? y : null; }
+function jobJdYears(lines){
+  const paths = [], gen = [];
+  for (const {l, cls} of lines){ if (cls === "pref" || cls === "skip" || !/experience|years/i.test(l)) continue;
+    if (!jobDegsIn(l).length){ const y = jobYearsIn(l); if (y != null) gen.push(y); continue; }
+    /* 按 or 拆开，记下 or 前面有没有逗号；括号当空格（“3 years (or 1 year with a Master's degree)”） */
+    const lt = l.replace(/[()]/g, " "), segs = []; let last = 0; const re = /(,?)\s+or\s+/gi; let m;
+    while ((m = re.exec(lt))){ segs.push({t: lt.slice(last, m.index), nextComma: !!m[1]}); last = m.index + m[0].length; }
+    segs.push({t: lt.slice(last)});
+    const merged = [];
+    for (const sg of segs){ const d = jobDegsIn(sg.t);
+      if (!d.length && merged.length){ const p = merged[merged.length - 1]; p.t += " or " + sg.t; p.nextComma = sg.nextComma; continue; }   /* 没写学历：接在前一段后面 */
+      merged.push({t: sg.t, d: d.length ? d : ["any"], nextComma: sg.nextComma}); }
+    for (let i = merged.length - 2; i >= 0; i--){ const a = merged[i], b = merged[i + 1];   /* Bachelor's or Master's degree with 3+ years：共用后面的年数 */
+      if (jobYearsIn(a.t) == null && !a.nextComma && a.d[0] !== "any" && a.t.replace(/[^A-Za-z']+/g, " ").trim().split(/\s+/).length <= 4){ b.d = [...new Set(a.d.concat(b.d))]; b.t = a.t + " or " + b.t; merged.splice(i, 1); } }
+    const ys = merged.map(p => jobYearsIn(p.t)), any = ys.some(y => y != null);
+    if (!any) continue;
+    merged.forEach((p, i) => paths.push({d: p.d, y: ys[i] != null ? ys[i] : 0}));   /* 没写年数的那条路：0 年 */
+  }
+  const degs = [...new Set(paths.flatMap(p => p.d))], Y = {paths, gen, degs: degs.filter(d => d !== "any").concat(degs.includes("any") ? ["any"] : [])};
+  Y.by = {}; for (const d of Y.degs) Y.by[d] = jobYearsFor(Y, d);
+  Y.split = new Set(Object.values(Y.by)).size > 1;   /* 按学历算出来的年数真的不一样才算（Bachelor's or Master's with 3+ years 不算） */
+  return Y;
+}
+function jobYearsFor(Y, D){ const all = Y.paths.map(p => p.y).concat(Y.gen); if (!all.length) return null;
+  if (!D || !Y.paths.length || JOB_DEG_RANK[D] == null) return Math.min(...all);
+  const r = JOB_DEG_RANK[D]; let ok = Y.paths.filter(p => p.d.some(d => JOB_DEG_RANK[d] <= r)).map(p => p.y);
+  if (!ok.length){ const lo = Math.min(...Y.paths.flatMap(p => p.d.map(d => JOB_DEG_RANK[d]))); ok = Y.paths.filter(p => p.d.some(d => JOB_DEG_RANK[d] === lo)).map(p => p.y); }   /* 学历比每条路都低：按最低学历那条路的年数 */
+  return Math.min(...ok.concat(Y.gen)); }
+function jobJdAnalyze(apps, deg){
+  const D = deg != null ? deg : (typeof S !== "undefined" && S.settings && S.settings.jdDeg) || "";   /* v1.80.9：年限按学历分的 JD，按哪个学历算（空 = 都按最少的，和以前一样） */
   const rows = {}; const years = []; const neg = [], pos = [];
   for (const a of apps){
     const lines = jobJdLines(a.jd), best = {};
     for (const {l, cls} of lines) if (cls !== "skip") for (const [id, , , re] of JOB_SKILLS) if (re.test(l) && (best[id] == null || JOB_CLS_RANK[cls] > JOB_CLS_RANK[best[id]])) best[id] = cls;
     for (const [id, cls] of Object.entries(best)){ const r = rows[id] = rows[id] || {req:0, pref:0, resp:0, other:0, cos:[]}; r[cls]++; r.cos.push(a.co); }
-    /* v1.80.5：数字也可能写成英文（Minimum of five years）；“Prefer 3-5 years”是加分，不算硬性年限 */
-    let minY = null; for (const {l, cls} of lines){ if (cls === "pref" || cls === "skip" || !/experience|years/i.test(l)) continue; const l2 = l.replace(/\b(?:\d{1,2}|one|two|three|four|five)-years?\s+(?:technical\s+|associate(?:'?s)?\s+|college\s+)?(?:degrees?|programs?|diplomas?|colleges?|warranty|contracts?)\b/gi, " "), m = l2.match(/\b(\d{1,2}|zero|one|two|three|four|five|six|seven|eight|nine|ten)\s*\+?\s*(?:(?:[-–]|to)\s*(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten))?\s*\+?\s*(?:\(\d+\)\s*)?years?\b/i); if (m){ const W = {zero:0, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9, ten:10}, y = /\d/.test(m[1]) ? +m[1] : W[m[1].toLowerCase()]; if (y <= 20 && (minY == null || y < minY)) minY = y; } }
-    years.push({co:a.co, y:minY});
+    const Y = jobJdYears(lines);
+    years.push({co:a.co, y:jobYearsFor(Y, D), split:Y.split, by:Y.by});
     const all = String(a.jd || ""); if (JOB_NEG.test(all)) neg.push(a.co); else if (JOB_POS.test(all)) pos.push(a.co);
   }
   const list = JOB_SKILLS.map(([id, label, g]) => { const r = rows[id] || {req:0, pref:0, resp:0, other:0, cos:[]}; return {id, label, g, ...r, df:r.req + r.pref + r.resp + r.other, score:2 * r.req + r.pref + 0.5 * r.resp + 0.25 * r.other}; }).filter(r => r.df).sort((x, y) => y.df - x.df || y.score - x.score);
-  return {n:apps.length, list, years, neg, pos};
+  return {n:apps.length, list, years, neg, pos, deg:D};
 }
 function jobJdApps(){ const f = L.jdF || "all"; return JB().apps.filter(a => (a.jd || "").trim().length > 80 && (f === "all" || (f === "A" ? a.tier === "A" : jobTrackMap(a.track) === f))); }
 const JOB_EV_L = {y:"有证据", s:"学过", e:"接触过", n:"没有"};   /* v1.77.2 加“接触过”：见过、用过一点、在旁边看别人做过，自己还做不了 */
+/* v1.80.9：年限按学历分的 JD：列出来，选按哪个学历算（存在本机的设置里，跟着备份走） */
+const JOB_DEG_L = {"": "都按最少的", bs: "本科", ms: "硕士", phd: "博士", any: "不限学历"};
+function jobDegYearsHTML(R){ const sp = R.years.filter(x => x.split); if (!sp.length) return "";
+  const cur = R.deg || "", chips = ["", "bs", "ms", "phd"].map(d => `<button class="chip${cur === d ? " on" : ""}" data-act="jd-deg" data-v="${d}" aria-pressed="${cur === d}">${JOB_DEG_L[d]}</button>`).join("");
+  const list = sp.slice(0, 8).map(x => `<div class="jd-deg-row"><span data-noi18n>${esc(x.co || "")}</span>${Object.entries(x.by).map(([d, y]) => `<span class="jd-deg-y">${JOB_DEG_L[d]} ${y} 年</span>`).join("")}</div>`).join("") + (sp.length > 8 ? `<div class="small muted">还有 ${sp.length - 8} 份</div>` : "");
+  return `<div style="margin-top:8px">有 ${sp.length} 份 JD 的年限按学历分（本科几年、硕士几年……）。按哪个学历算：</div><div class="chips jd-deg-chips">${chips}</div><div class="jd-deg-list">${list}</div>`; }
+ACT["jd-deg"] = el => { S.settings.jdDeg = el.dataset.v || ""; save(); UI.render(); };
 VIEWS.jdstat = {
   tab:"iv",
   render(){
@@ -19395,7 +19571,7 @@ VIEWS.jdstat = {
         <p class="small muted" style="margin-top:8px">重要程度：一份 JD 写在“必须”里算 2 分、“加分”里算 1 分、只在职责里提到算 0.5 分，几份 JD 加起来。比如写在 10 份的“必须”、3 份的“加分”里，就是 23 分。</p>
         <div class="row-gap" style="margin-top:10px"><button class="btn sm primary" data-act="job-jd-ai">发给 AI：核对证据，补知识卡</button></div></div>
       <div class="sec-title">硬条件</div>
-      <div class="panel small"><div>要求的工作年限：0–1 年 ${b[0]} 份，2–3 年 ${b[1]} 份，4 年以上 ${b[2]} 份，没写 ${R.years.length - yrs.length} 份。</div>
+      <div class="panel small"><div>要求的工作年限：0–1 年 ${b[0]} 份，2–3 年 ${b[1]} 份，4 年以上 ${b[2]} 份，没写 ${R.years.length - yrs.length} 份。</div>${jobDegYearsHTML(R)}
         ${R.neg.length ? `<div style="margin-top:6px">写了身份限制（公民、安全许可、出口管制、不担保）：<b>${esc(R.neg.join("、"))}</b></div>` : `<div style="margin-top:6px">没有 JD 写身份限制。</div>`}
         ${R.pos.length ? `<div style="margin-top:6px">写了可以担保或接受 OPT：<b>${esc(R.pos.join("、"))}</b></div>` : ""}</div>
       ${haveKw.length ? `<div class="sec-title">你的强项</div><div class="panel small">你有证据、JD 又常写的：<b>${esc(haveKw.map(r => r.label).join("、"))}</b>。简历和求职信里用 JD 里的原词写这些。</div>` : ""}
@@ -19422,7 +19598,7 @@ ACT["job-jd-ai"] = () => {
   sendToClaude(`下面是我投的 ${R.n} 个职位里，app 统计出来的高频要求（每项按“几份 JD 要它”算；“必须”是写在要求里，“加分”是写在加分项里）：
 ${lines.join("\n")}
 
-硬条件：要求工作年限 0–1 年 ${R.years.filter(x => x.y != null && x.y <= 1).length} 份、2–3 年 ${R.years.filter(x => x.y >= 2 && x.y <= 3).length} 份、4 年以上 ${R.years.filter(x => x.y >= 4).length} 份；写了身份限制的：${R.neg.join("、") || "没有"}。
+硬条件：要求工作年限 0–1 年 ${R.years.filter(x => x.y != null && x.y <= 1).length} 份、2–3 年 ${R.years.filter(x => x.y >= 2 && x.y <= 3).length} 份、4 年以上 ${R.years.filter(x => x.y >= 4).length} 份${R.years.some(x => x.split) ? `（其中 ${R.years.filter(x => x.split).length} 份按学历分年限，${R.deg ? `按${JOB_DEG_L[R.deg]}算` : "都按最少的算"}）` : ""}；写了身份限制的：${R.neg.join("、") || "没有"}。
 
 请：
 1. 按我的状态文件，核对上面每一项：有证据（项目或实习里做过）/ 学过（课程或自学，没做过项目）/ 接触过（见过、用过一点、在旁边看别人做过）/ 没有。像 verification、troubleshooting 这类过程性的要求，看我有没有能对上的具体经历（做过什么、按什么标准判断、结果怎样），有就算有证据，并告诉我对上的是哪段经历。每项一行写成：技能 | 名称（照上面列表里的写法）| 有证据 或 学过 或 接触过 或 没有。
@@ -23265,6 +23441,30 @@ Object.assign(I18N_EN, {
  "开口答这一题": "Answer this one",
  "挑要听的题": "Pick the questions to hear",
  "还没有写好回答的题。": "No questions with answers yet."
+});
+
+/* v1.80.9：意思反了（主语和宾语对调） */
+Object.assign(I18N_EN, {
+ "意思反了": "Meaning reversed",
+ "意思反了：要说的是“{0} …”，你说成了“{1} …”": "The meaning is reversed: it should be “{0} …”, but you said “{1} …”",
+ "英语靠词序分清谁对谁做：动词前面的是做这件事的（主语），后面的是被做的（宾语）。主语和宾语一对调，意思就反了。这句要用 {0} 当主语。": "English uses word order to show who does what: the one doing it (the subject) comes before the verb, and the one it's done to (the object) comes after. Swap them and the meaning flips. This sentence needs “{0}” as the subject.",
+ "英语靠词序分清谁对谁做：动词前面的是做这件事的（主语），后面的是被做的（宾语）。主语和宾语一对调，意思就反了。这句要用 {0} 当主语。就算按你这样说，主语是 {1}，{2} 也要加 -s：{3}。": "English uses word order to show who does what: the one doing it (the subject) comes before the verb, and the one it's done to (the object) comes after. Swap them and the meaning flips. This sentence needs “{0}” as the subject. Even the way you said it, with “{1}” as the subject, “{2}” would need an -s: {3}.",
+ "意思反了：主语用 {0}，不是 {1}": "The meaning is reversed: make “{0}” the subject, not “{1}”"
+});
+
+/* v1.80.9：JD 年限按学历分 */
+Object.assign(I18N_EN, {
+ "都按最少的": "Lowest of each",
+ "本科": "Bachelor's",
+ "硕士": "Master's",
+ "博士": "PhD",
+ "不限学历": "Any degree",
+ "本科 {n} 年": "Bachelor's: {n} yr",
+ "硕士 {n} 年": "Master's: {n} yr",
+ "博士 {n} 年": "PhD: {n} yr",
+ "不限学历 {n} 年": "Any degree: {n} yr",
+ "有 {n} 份 JD 的年限按学历分（本科几年、硕士几年……）。按哪个学历算：": "{n} JDs set the years by degree (so many with a bachelor's, so many with a master's…). Count by:",
+ "还有 {n} 份": "{n} more"
 });
 
 /* 语言登记表：设置里的“界面语言”选项从这里来 */
