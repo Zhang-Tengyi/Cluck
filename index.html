@@ -1219,6 +1219,11 @@ i.lbl{font-style:normal}
 .hands-en .hf-lbl{display:block;font-size:13px;color:var(--muted, #667085);margin-bottom:4px;font-weight:600}
 .hands-zh.en{font-size:20px}
 
+/* v1.80.10：挑题练 */
+.jp-row{align-items:center;gap:8px}
+.jp-pick{display:flex;align-items:center;padding:6px 2px;cursor:pointer;flex:0 0 auto}
+.jp-pick input{width:22px;height:22px;margin:0;accent-color:var(--c)}
+
 .has-ai-only{display:none!important}
 .has-ai .has-ai-only{display:inline-flex!important}
 code{font-size:12.5px;background:var(--surface2);padding:1px 5px;border-radius:5px;word-break:break-all}
@@ -1239,7 +1244,7 @@ details>summary{cursor:pointer;font-weight:600;color:var(--ink2)}
 <button data-act="tab" data-v="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>我的</span></button>
 </nav>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script>window.__BUILD__={"pwa": true, "version": "1.80.9"};</script>
+<script>window.__BUILD__={"pwa": true, "version": "1.80.10"};</script>
 <script>
 const SCENE_SRC = {"day": "scenes/day.webp", "night": "scenes/night.webp", "garage": "scenes/garage.webp", "factory": "scenes/factory.webp", "forest": "scenes/forest.webp", "forestN": "scenes/forestN.webp", "gday": "scenes/gday.webp", "gnight": "scenes/gnight.webp", "gforest": "scenes/gforest.webp", "gforestN": "scenes/gforestN.webp", "amuse": "scenes/amuse.webp", "amuseN": "scenes/amuseN.webp", "moon": "scenes/moon.webp", "gas": "scenes/gas.webp", "gasN": "scenes/gasN.webp"};
 const SCENE_FRONT = {"day": "", "night": "", "garage": "", "factory": "", "forest": "", "forestN": "", "gday": "scenes/gday_front.webp", "gnight": "scenes/gnight_front.webp", "gforest": "scenes/gforest_front.webp", "gforestN": "scenes/gforestN_front.webp", "amuse": "scenes/amuse_front.webp", "amuseN": "scenes/amuseN_front.webp", "moon": "scenes/moon_front.webp", "gas": "scenes/gas_front.webp", "gasN": "scenes/gasN_front.webp"};
@@ -4740,8 +4745,10 @@ VIEWS.run = {
   mount(){ Act.start(); if (typeof whisperOn === "function" && whisperOn() && L.asrReady) ASR.warm(); if (RUN.game && typeof GAME !== "undefined") GAME.start();
     /* v1.80.6：去别的页面（跟读参考回答、详细错因……）看完回来，接着这一题，不重新出题（以前分析清空、要重说一遍） */
     const k = RUN.keep; RUN.keep = null;
-    if (k && k.stage && k.item === RUN.items[RUN.i]){ RUN.stage = k.stage; try { k.stage.alive = true; gLong(k.stage instanceof IvStage); k.stage.render(); return; } catch (e) {} }
-    showItem(); },
+    if (k && k.stage && k.item === RUN.items[RUN.i]){ RUN.stage = k.stage; try { k.stage.alive = true; gLong(k.stage instanceof IvStage); k.stage.render();
+        if (RUN.keepSay){ RUN.keepSay = false; if (k.stage instanceof IvStage) ACT["iv-same"](); }   /* v1.80.10：跟读页点了“回到这一题，不看稿再说一遍” */
+        return; } catch (e) {} }
+    RUN.keepSay = false; showItem(); },
   leave(){ const st = RUN.stage;
     if (st && !RUN.exited && st.phase && st.phase !== "prompt" && RUN.items && RUN.i < RUN.items.length){ RUN.keep = {stage: st, item: RUN.items[RUN.i]}; if (RUN.game && typeof GAME !== "undefined" && GAME.snap) try { RUN.gameResume = GAME.snap(); } catch (e) {} }
     if (st && st.leave) st.leave(); RUN.stage = null; if (typeof GAME !== "undefined") GAME.stop(); }
@@ -6783,7 +6790,7 @@ function deckLabel(id){ return String(id || "").replace(/^u:/, ""); }
 function interviewsPanelHTML(){
   syncInterviewDate();
   const d = today(), all = ivsSorted(), up = all.filter(x => x.date >= d), past = all.filter(x => x.date < d).reverse();
-  const row = (x, isNext) => `<div class="li iv-row${isNext ? " next" : ""}"><div class="grow"><b>${esc(x.name)}</b><span>${esc(ivWhen(x))}　${esc(ivLeftText(x))}${x.deck ? "　题库：" + esc(deckLabel(x.deck)) : ""}</span><span class="pl-tools"><button class="linkbtn" data-act="ivs-edit" data-id="${x.id}">编辑</button><button class="linkbtn danger" data-act="ivs-del" data-id="${x.id}">删除</button></span></div>${x.time && x.date >= d ? `<button class="btn sm ghost" data-act="ivs-remind" data-id="${x.id}">提醒我</button>` : ""}</div>`;
+  const row = (x, isNext) => `<div class="li iv-row${isNext ? " next" : ""}"><div class="grow"><b>${esc(x.name)}</b><span>${esc(ivWhen(x))}　${esc(ivLeftText(x))}${x.deck ? "　题库：" + esc(deckLabel(x.deck)) : ""}</span><span class="pl-tools">${x.date >= d ? `<button class="linkbtn" data-act="nav" data-v="jpick" data-src="iv:${x.id}">挑题练</button>` : ""}<button class="linkbtn" data-act="ivs-edit" data-id="${x.id}">编辑</button><button class="linkbtn danger" data-act="ivs-del" data-id="${x.id}">删除</button></span></div>${x.time && x.date >= d ? `<button class="btn sm ghost" data-act="ivs-remind" data-id="${x.id}">提醒我</button>` : ""}</div>`;
   const ed = IVS_EDIT ? (S.interviews || []).find(x => x.id === IVS_EDIT) : null;
   /* 所有导入过面试题的题库都能选（不要求已经写了回答） */
   const decks = Array.from(new Set((S.customQ || []).map(q => q.deck).filter(Boolean))).map(d => ({id:"u:" + d, label:d}));
@@ -6966,7 +6973,7 @@ VIEWS.reader = {
       <p class="small" id="rdStatus" style="margin-top:8px">${RD.sents.length ? "点“开始”。点任意一句，从那句开始。" : (src === "mine" ? "你还没写这题的回答。" : "这题还没有参考回答。")}</p>
       <div class="rd-list${L.rdHide ? " rd-hide" : ""}">${RD.sents.map((s, i) => `<div class="rd-s en sm" data-act="rd-from" data-i="${i}">${show(s)}</div>`).join("")}</div>
       <div class="row-gap" style="margin-top:14px;justify-content:center"><button class="btn primary big" style="min-width:160px" data-act="rd-play" id="rdPlay" ${RD.sents.length ? "" : "disabled"}>开始</button></div>
-      ${q ? `<button class="btn block" style="margin-top:12px" data-act="iv-solo" data-q="${q.id}">跟熟了：去单题彩排，不看稿说一遍</button>` : ""}
+      ${q ? (rdInRun(q) ? `<button class="btn block" style="margin-top:12px" data-act="rd-back-say">跟熟了：回到这一题，不看稿再说一遍</button>` : `<button class="btn block" style="margin-top:12px" data-act="iv-solo" data-q="${q.id}">跟熟了：去单题彩排，不看稿说一遍</button>`) : ""}
       <p class="small muted" style="margin-top:10px">顺序：先“一句一句”跟两遍，把句子记住；再“连贯跟读”；最后去单题彩排，用自己的话说。面试时不要背稿，记住结构和关键句就行。</p></div>`;
   },
   leave(){ rdStop(); }
@@ -6980,8 +6987,15 @@ ACT["ive-tpl"] = el => { const q = QBY[el.dataset.q]; const ta = $("#ansText"); 
 ACT["ive-ai"] = el => { const q = QBY[el.dataset.q]; AI.review("电话面试的回答", ($("#ansText")||{}).value || "", `面试问题：${q.v[0]}（${q.zh}）。目标长度 ${q.sec} 秒左右。`, $("#iveOut")); };
 ACT["ive-copy"] = el => { const q = QBY[el.dataset.q]; const t = ($("#ansText")||{}).value || ""; if (!t.trim()){ toast("先写一点回答"); return; } sendToClaude(claudePrompt("电话面试回答", t, `面试问题：${q.v[0]}（${q.zh}）。改完后请给我导入码：答 | ${q.id} | 完整回答`)); };
 ACT["ive-check"] = () => { const t = ($("#ansText")||{}).value || ""; if (!t.trim()){ toast("先写一点回答"); return; } $("#iveOut").innerHTML = ruleOut(t, K.checkWriting(t)); };
-ACT["iv-solo"] = el => {
+/* v1.80.10：跟读页是不是从一轮练习中途（答完这一题、看参考回答时）打开的。是的话，“跟熟了”回到那一轮的这一题再说一遍，
+   不另开单题彩排（以前另开会把正在练的那一轮整个盖掉：返回时落回求职首页，前面的进度也没了） */
+function rdInRun(q){ const st = UI.stack, k = RUN.keep; return !!(q && st.length >= 2 && st[st.length - 2].name === "run" && k && k.stage && k.stage.q && k.stage.q.id === q.id && !RUN.exited); }
+ACT["rd-back-say"] = () => { RUN.keepSay = true; UI.back(); };
+/* 有一轮还没练完（页面栈里还有练习页）：单题彩排会结束那一轮，先问一句 */
+function runLive(){ return UI.stack.some(e => e.name === "run") && !!RUN.items && !RUN.exited && RUN.i < RUN.items.length && RUN.kind !== "solo"; }
+ACT["iv-solo"] = async el => {
   const qid = el.dataset.q; const top = UI.top();
+  if (runLive() && !await sheet("这一轮还没练完", `现在在练“${RUN.title || "面试练习"}”，第 ${RUN.i + 1}/${RUN.items.length} 题。去单题彩排会结束这一轮（打过分的题会记下来）。`, "结束这一轮，去彩排")) return;
   if (top && top.name === "ivedit") iveSave(qid, true);
   RUN.items = [{k:"iv", qid, solo:true}]; RUN.i = 0; RUN.title = "单题彩排"; RUN.kind = "solo";
   RUN.res = {good:0, hard:0, again:0, pb:0, ms:[], listenOk:0, listenN:0, iv:0}; RUN.t0 = Date.now(); RUN.weak = {};
@@ -18581,7 +18595,7 @@ function jobNextIvHTML(iv){
     <details class="job-72"${left <= 3 && done < JOB_CHK.length ? " open" : ""}><summary class="small">72 小时清单 <b id="job72-${iv.id}">${done}/${JOB_CHK.length}</b></summary>
       <div style="margin-top:6px">${JOB_CHK.map((t, i) => `<label class="check"><input type="checkbox" data-chg="job-chk" data-id="${iv.id}" data-i="${i}"${chk[i] ? " checked" : ""}><span>${esc(t)}</span></label>`).join("")}</div></details>
     ${app && ((app.res || "").trim() || (app.jd || "").trim()) ? `<p class="small" style="margin-top:8px">${(app.res || "").trim() ? `<span>当时投的材料：</span><b>${esc(app.res)}</b>　` : ""}${(app.jd || "").trim() ? `<button class="linkbtn" data-act="nav" data-v="japp" data-id="${app.id}">看 JD 和匹配</button>` : ""}</p>` : ""}
-    <div class="row-gap" style="margin-top:10px"><button class="btn sm primary" data-act="job-go">练这一场要用的题</button><button class="btn sm ghost" data-act="job-seg" data-v="apps" data-to="jobIvs">面试安排</button></div></section>`;
+    <div class="row-gap" style="margin-top:10px"><button class="btn sm primary" data-act="nav" data-v="jpick" data-src="iv:${iv.id}">练这一场要用的题</button><button class="btn sm ghost" data-act="job-seg" data-v="apps" data-to="jobIvs">面试安排</button></div></section>`;
 }
 CHG["job-chk"] = el => {
   const iv = (S.interviews || []).find(x => x.id === el.dataset.id); if (!iv) return;
@@ -18792,7 +18806,7 @@ function jobPrepSeg(){
   const set = `<div class="sec-title">练习设置</div><div class="panel"><label class="switch" style="border-top:0;padding-top:0"><span>卡住 5 秒时提示第一句</span><input type="checkbox" data-chg="set" data-key="ivStuck" ${S.settings.ivStuck !== false ? "checked" : ""}></label>
     <label class="fld"><span>每天的面试练习：自动是按你过去两周实际练的时间多加两成</span><select data-chg="job-budget">${[[0, `自动（现在约 ${auto} 分钟）`], [10, "10 分钟"], [15, "15 分钟"], [20, "20 分钟"], [30, "30 分钟"]].map(([v, l]) => `<option value="${v}"${b === v ? " selected" : ""}>${l}</option>`).join("")}</select></label></div>`;
   const imp = `<p class="small muted" style="margin:2px 2px 0">AI 给的面试题、知识卡：<button class="linkbtn small" data-act="imp-open">导入</button></p>`;
-  return imp + ready + jobKnowPrepHTML() + chk + jobModsHTML() + set;
+  return imp + ready + jobDeckPickHTML() + jobKnowPrepHTML() + chk + jobModsHTML() + set;
 }
 CHG["job-budget"] = el => { JB().budget = +el.value || 0; save(); UI.refresh(); };
 ACT["job-chk-ok"] = el => { const m = (S.qmeta || {})[el.dataset.q]; const c = m && (m.chk || [])[+el.dataset.i]; if (!c) return; c.ok = true; save(); toast("确认了"); UI.render(); };
@@ -18812,6 +18826,54 @@ function jobModsHTML(){
     ${jobFoldHead("mods", `${esc(curName)}：${curQs.length} 题`, false, "jobModList")}${jobFoldOpen("mods", false) ? (curQs.length ? `<div class="list">${curQs.map(row).join("")}</div><button class="btn sm ghost block" style="margin-top:8px" data-act="job-fold" data-k="mods" data-to="jobModList">收起题目</button>` : `<p class="small muted">这一类还没有题目。把 AI 给你的面试题库导入码导进来，这里就有了。</p>`) : ""}
     <button class="btn block" style="margin-top:16px" data-act="iv-copyall">把写好的回答一起复制给 AI</button>`;
 }
+/* ---------- v1.80.10：挑题练 ----------
+   以前只能练每天排好的组合（面试安排卡片上的“练这一场要用的题”接的也是它），或者一题一题单题彩排。
+   现在按这一场面试（这一场选的题库 + 这家公司的题；每场都会问的放在下面，默认不勾）、按题库、按准备度分组列出来，
+   勾选、只选没达标的、打乱顺序，再“开始练”。点题目右边的“单题彩排”还是只练那一题。勾选只存在这次打开的页面里。 */
+const JP = {key:"", sel:new Set()};
+const jobDeckLabel = d => d === "core" ? "通用（内置）" : d === "daily" ? "日常生活" : d || "没分题库的";
+function jobPickSrc(src){
+  src = String(src || ""); const pool = jobPool().filter(q => !jobIsKnow(q));
+  if (src.startsWith("iv:")){ const iv = (S.interviews || []).find(x => x.id === src.slice(3)); if (!iv) return null; const app = iv.app ? jobApp(iv.app) : null;
+    const own = pool.filter(q => (iv.deck && iv.deck === "u:" + q.deck) || (app && jobCoOf(q) && jobNorm(jobCoOf(q)) === jobNorm(app.co)));
+    const gen = pool.filter(q => jobPri(q) === "P0" && !own.includes(q));
+    return {title: iv.name, secs: [["这一场专属", own, true], ["每场都会问", gen, !own.length]]}; }
+  if (src.startsWith("deck:")){ const d = src.slice(5); const qs = allQuestions().filter(q => jobUsable(q) && !jobIsKnow(q) && (q.deck || "") === d); return {title: jobDeckLabel(d), secs: [["", qs, true]]}; }
+  if (src.startsWith("g:")){ const g = jobReadyGroups().find(x => x.k === src.slice(2)); return g ? {title: g.l, secs: [["", g.qs, true]]} : null; }
+  return null;
+}
+function jobPickAll(P){ return [].concat(...P.secs.map(s => s[1])); }
+function jobDeckPickHTML(){
+  const by = {}; for (const q of allQuestions()) if (jobUsable(q) && !jobIsKnow(q)){ const d = q.deck || ""; (by[d] = by[d] || []).push(q); }
+  const ds = Object.entries(by).sort((a, b) => b[1].length - a[1].length); if (!ds.length) return "";
+  return `<div class="sec-title">按题库挑题练</div><div class="list">${ds.map(([d, qs]) => `<button class="li" data-act="nav" data-v="jpick" data-src="deck:${esc(d)}"><div class="grow"><b>${esc(jobDeckLabel(d))}</b><span>${qs.length} 道题，达标 ${qs.filter(jobIsReady).length}</span></div><span class="end" aria-hidden="true">${ICON.chev}</span></button>`).join("")}</div>`;
+}
+VIEWS.jpick = {
+  tab:"iv",
+  render(p){
+    const P = jobPickSrc(p && p.src); if (!P) return `<div class="wrap">${backBtn()}<h2>挑题练</h2><p class="muted">没有找到这些题。</p></div>`;
+    const all = jobPickAll(P);
+    if (JP.key !== p.src){ JP.key = p.src; JP.sel = new Set([].concat(...P.secs.filter(s => s[2]).map(s => s[1].map(q => q.id)))); }
+    const n = all.filter(q => JP.sel.has(q.id)).length;
+    const stTxt = q => { if (jobChecksOpen(q).length) return "待确认"; const r = jobReady(q.id); return r.n >= 3 ? "达标 ✓" : r.n ? `还行 ${r.n}/3` : r.lastR ? "还没打过“还行”" : "还没练"; };
+    const row = q => `<div class="li jp-row"><label class="jp-pick"><input type="checkbox" data-chg="jp-pick" data-q="${q.id}"${JP.sel.has(q.id) ? " checked" : ""} aria-label="选这一题"></label><div class="grow"><b>${esc(q.zh || q.v[0])}</b><span>${esc(stTxt(q))}</span></div><button class="btn sm" data-act="iv-solo" data-q="${q.id}">单题彩排</button></div>`;
+    const go = `<button class="btn primary block" data-act="jp-go" data-src="${esc(p.src)}"${n ? "" : " disabled"}>开始练（${n} 道）</button>`;
+    return `<div class="wrap">${backBtn()}<h2>挑题练</h2><p class="small muted" style="margin:2px 0 10px">${esc(P.title)}</p>
+      <div class="row-gap"><button class="btn sm" data-act="jp-all" data-v="1">全选</button><button class="btn sm" data-act="jp-all" data-v="0">全不选</button><button class="btn sm" data-act="jp-todo">只选没达标的</button></div>
+      <label class="check" style="margin:10px 0 12px"><input type="checkbox" data-chg="jp-shuf"${L.jpShuffle ? " checked" : ""}><span>打乱顺序</span></label>
+      ${go}
+      ${P.secs.filter(s => s[1].length).map(([t, qs]) => `${t ? `<div class="sec-title">${esc(t)}（${qs.length} 题）</div>` : ""}<div class="list"${t ? "" : ` style="margin-top:12px"`}>${qs.map(row).join("")}</div>`).join("")}
+      ${all.length > 6 ? `<div style="margin-top:14px">${go}</div>` : ""}</div>`;
+  }
+};
+CHG["jp-pick"] = el => { if (el.checked) JP.sel.add(el.dataset.q); else JP.sel.delete(el.dataset.q); UI.render(); };
+CHG["jp-shuf"] = el => { L.jpShuffle = el.checked; saveLocal(); };
+ACT["jp-all"] = el => { const t = UI.top(), P = jobPickSrc(t && t.params && t.params.src); if (!P) return; JP.sel = el.dataset.v === "1" ? new Set(jobPickAll(P).map(q => q.id)) : new Set(); UI.render(); };
+ACT["jp-todo"] = () => { const t = UI.top(), P = jobPickSrc(t && t.params && t.params.src); if (!P) return; JP.sel = new Set(jobPickAll(P).filter(q => !jobIsReady(q)).map(q => q.id)); UI.render(); };
+ACT["jp-go"] = el => { const P = jobPickSrc(el.dataset.src); if (!P) return; let ids = jobPickAll(P).filter(q => JP.sel.has(q.id)).map(q => q.id);
+  if (!ids.length){ toast("先勾几道题"); return; }
+  if (L.jpShuffle){ ids = ids.slice(); for (let i = ids.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; } }
+  ivRunQs(ids, `${P.title}：挑的题`); RUN.job = true; };
 VIEWS.jready = {
   tab:"iv",
   render(p){
@@ -18822,6 +18884,7 @@ VIEWS.jready = {
     const todo = list.filter(q => !jobIsReady(q));
     return `<div class="wrap">${backBtn()}<h2>${esc(g.l)}</h2><p class="muted small" style="margin:6px 0 12px">达标 ${g.ready}/${g.total}。同一题要在 3 次不同时间（隔 2 小时以上）都打“还行”才算达标：分开几次各想起来一次，比一次连说几遍记得牢。</p>
       ${todo.length ? `<button class="btn primary block" data-act="job-ready-go" data-g="${g.k}">练这一类没达标的（${todo.length} 题）</button>` : `<p class="panel">这一类都达标了，按时复习就行。</p>`}
+      <button class="btn block" style="margin-top:8px" data-act="nav" data-v="jpick" data-src="g:${g.k}">挑着练（${g.total} 题）</button>
       <div class="list" style="margin-top:12px">${list.map(q => `<div class="li" style="gap:8px"><div class="grow"><b>${esc(q.zh || q.id)}</b><span>${esc(stTxt(q))}</span></div><button class="btn sm" data-act="iv-solo" data-q="${q.id}">单题彩排</button></div>`).join("")}</div></div>`;
   }
 };
@@ -23465,6 +23528,32 @@ Object.assign(I18N_EN, {
  "不限学历 {n} 年": "Any degree: {n} yr",
  "有 {n} 份 JD 的年限按学历分（本科几年、硕士几年……）。按哪个学历算：": "{n} JDs set the years by degree (so many with a bachelor's, so many with a master's…). Count by:",
  "还有 {n} 份": "{n} more"
+});
+
+/* v1.80.10：挑题练、跟读页回到这一题 */
+Object.assign(I18N_EN, {
+ "跟熟了：回到这一题，不看稿再说一遍": "Got it down? Back to this question: say it again without looking",
+ "这一轮还没练完": "This round isn't finished yet",
+ "现在在练“{0}”，第 {n}/{n} 题。去单题彩排会结束这一轮（打过分的题会记下来）。": "You're in the middle of “{0}” (question {n} of {n}). A single-question rehearsal ends this round. Questions you've already rated are saved.",
+ "结束这一轮，去彩排": "End this round and rehearse",
+ "挑题练": "Pick questions",
+ "挑着练（{n} 题）": "Pick and practice ({n})",
+ "这一场专属": "For this interview",
+ "这一场专属（{n} 题）": "For this interview ({n})",
+ "每场都会问（{n} 题）": "Asked in every interview ({n})",
+ "全选": "Select all",
+ "全不选": "Select none",
+ "只选没达标的": "Only the ones not ready yet",
+ "打乱顺序": "Shuffle",
+ "开始练（{n} 道）": "Start ({n})",
+ "选这一题": "Select this question",
+ "按题库挑题练": "Pick questions by question bank",
+ "{n} 道题，达标 {n}": "{n} questions, {n} ready",
+ "通用（内置）": "General (built-in)",
+ "没分题库的": "Not in a question bank",
+ "没有找到这些题。": "Couldn't find these questions.",
+ "先勾几道题": "Tick a few questions first",
+ "{0}：挑的题": "{0}: picked questions"
 });
 
 /* 语言登记表：设置里的“界面语言”选项从这里来 */
