@@ -1244,7 +1244,7 @@ details>summary{cursor:pointer;font-weight:600;color:var(--ink2)}
 <button data-act="tab" data-v="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>我的</span></button>
 </nav>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script>window.__BUILD__={"pwa": true, "version": "1.80.10"};</script>
+<script>window.__BUILD__={"pwa": true, "version": "1.80.12"};</script>
 <script>
 const SCENE_SRC = {"day": "scenes/day.webp", "night": "scenes/night.webp", "garage": "scenes/garage.webp", "factory": "scenes/factory.webp", "forest": "scenes/forest.webp", "forestN": "scenes/forestN.webp", "gday": "scenes/gday.webp", "gnight": "scenes/gnight.webp", "gforest": "scenes/gforest.webp", "gforestN": "scenes/gforestN.webp", "amuse": "scenes/amuse.webp", "amuseN": "scenes/amuseN.webp", "moon": "scenes/moon.webp", "gas": "scenes/gas.webp", "gasN": "scenes/gasN.webp"};
 const SCENE_FRONT = {"day": "", "night": "", "garage": "", "factory": "", "forest": "", "forestN": "", "gday": "scenes/gday_front.webp", "gnight": "scenes/gnight_front.webp", "gforest": "scenes/gforest_front.webp", "gforestN": "scenes/gforestN_front.webp", "amuse": "scenes/amuse_front.webp", "amuseN": "scenes/amuseN_front.webp", "moon": "scenes/moon_front.webp", "gas": "scenes/gas_front.webp", "gasN": "scenes/gasN_front.webp"};
@@ -3095,6 +3095,7 @@ function mergeImports(list){
   }
   return out;
 }
+const AI_DECK = "AI 对话", AI_DECK_RE = /^AI\s*对话(?:$|\s*[·・:：\-—–]\s*\S|\s+\S)/i;
 function parseImport(text){
   const res = {cards:[], answers:[], keys:[], questions:[], follow:[], alts:[], plan:[], errStats:[], articles:[], slang:[], growGoals:[], growActs:[], growSkills:[], apps:[], qtags:[], checks:[], real:[], explains:[], zhs:[], debriefs:[], jds:[], skills:[], meta:{date:"", who:[], replace:[]}, bad:[]};
   const ROLE = {"开场":"first","核心":"core","初筛":"screen","提问":"ask","基本":"core","行为":"core","电话":"screen","技术":"tech","概念":"concept","first":"first","core":"core","screen":"screen","ask":"ask","tech":"tech","concept":"concept"};
@@ -3115,7 +3116,8 @@ function parseImport(text){
     if (!s || s.startsWith("#")) return;
     const p = s.split(/\s*[|｜]\s*/);
     const kind = p[0];
-    if ((kind==="题库"||kind==="组"||kind==="DECK") && p[1]){ deck = p[1].slice(0, 40); if (/^(日常生活|daily)$/i.test(deck.trim())) deck = "daily"; else if (/^(通用|通用（诊断报告）|core)$/i.test(deck.trim())) deck = "core"; if (p[2] && /替换|replace/i.test(p[2]) && !res.meta.replace.includes(deck)) res.meta.replace.push(deck); return; }
+    if ((kind==="题库"||kind==="组"||kind==="DECK") && p[1]){ deck = p[1].slice(0, 40); if (/^(日常生活|daily)$/i.test(deck.trim())) deck = "daily"; else if (/^(通用|通用（诊断报告）|core)$/i.test(deck.trim())) deck = "core";
+      else if (AI_DECK_RE.test(deck.trim())) deck = AI_DECK;   /* v1.80.12：AI 练习的卡都放进一个题库（以前每个场景一个：AI 对话·新同事闲聊、AI 对话·咖啡点单……） */ if (p[2] && /替换|replace/i.test(p[2]) && !res.meta.replace.includes(deck)) res.meta.replace.push(deck); return; }
     if (kind==="面试日期" && /^\d{4}-\d{2}-\d{2}$/.test(p[1]||"")){ res.meta.date = p[1]; return; }
     if (kind==="面试官" && p[1]){ res.meta.who.push({deck, name:p[1], company:p[2]||""}); return; }
     if (kind==="文章" && p[2]){ res.articles.push({title:(p[1] || "").trim(), text:p.slice(2).join("|").trim()}); return; }   /* 阅读：文章|标题|正文 */
@@ -3539,7 +3541,7 @@ function battlePickOrder(entries){
 }
 
 const CORE = {wordDiff, nearMiss, soundSim, sndKey, battlePlan, battleFirst, battleSpecial, battleTicks, battleBeats, battleRef, battleOutcome, battlePickOrder, BAT_DMG,TAGS,TYPE_LABEL,TENSE_NOTE,tagKey,dstr,dnum,nstr,splitAlts,shuffle,hash,buildCatalog,INTERVALS,MASTERED_BOX,srsRate,
-  tokens,lcsOps,compareSaid,meaningCheck,roleSwap,roleSwapAll,speechFlags,hasWord,wordsMatch,speakEN,thoughtGroups,pronTip,splitSentences,chunkLex,findChunks,sayVariants,chunkSentence,hintNotes,acrFixHints,classifySub,gramPair,pairGaps,sentenceFlags,WHY,mixWhy,mixFam,MIX_WHY,MIX_RULE_FAM,pastOf,regPast,lev,parseImport,checkWriting,checkPast,dayDone,computeStreak,tagAgg,
+  tokens,lcsOps,compareSaid,meaningCheck,roleSwap,roleSwapAll,AI_DECK,AI_DECK_RE,speechFlags,hasWord,wordsMatch,speakEN,thoughtGroups,pronTip,splitSentences,chunkLex,findChunks,sayVariants,chunkSentence,hintNotes,acrFixHints,classifySub,gramPair,pairGaps,sentenceFlags,WHY,mixWhy,mixFam,MIX_WHY,MIX_RULE_FAM,pastOf,regPast,lev,parseImport,checkWriting,checkPast,dayDone,computeStreak,tagAgg,
   buildSession,diversify,interleave,pickQuestions,IRR,SESSION_CFG,jobTrackKey,jobStatusKey,jobDateKey,jobRealDate,fillerCount,mergeImports,jobGuessTrack,jobGuessCh,jobRoundKey,jobResultKey};
 
 
@@ -3690,10 +3692,23 @@ function pruneOld(){
   if (S.calls.length > 40) S.calls = S.calls.slice(-40);
 }
 pruneOld();
+aiDeckMerge();   /* v1.80.12：一打开就把以前每个场景一个的 AI 对话题库并好 */
 let CAT = K.buildCatalog(CONTENT, S.custom, S.myAlts);
 let CHUNK_LEX = [];
 function buildChunkLex(){ CHUNK_LEX = K.chunkLex((CONTENT.CHUNKS || []).concat(CAT.cards.filter(c => c.t === "w" && /\s/.test(c.word || "")).map(c => [c.word, c.mean]))); }
-function rebuildCatalog(){ CAT = K.buildCatalog(CONTENT, S.custom, S.myAlts); buildChunkLex(); }
+/* v1.80.12：以前 AI 练习每个场景导进来一个题库（AI 对话·新同事闲聊、AI 对话·咖啡点单……），题库列表越来越长。现在都并进“AI 对话”。
+   只认 AI 对话 后面跟着分隔符（· ： - —）或空格再跟场景名的；“AI 对话练习”这种不动。复习记录跟着卡片走，不受影响 */
+function aiDeckMerge(){ try { const re = K.AI_DECK_RE, to = K.AI_DECK; if (!re) return false; let n = 0;
+    for (const c of (S.custom || [])) if (c.deck && c.deck !== to && re.test(c.deck)){ c.deck = to; n++; }
+    for (const q of (S.customQ || [])) if (q.deck && q.deck !== to && re.test(q.deck)){ q.deck = to; n++; }
+    if (S.deckMeta) for (const k of Object.keys(S.deckMeta)) if (k !== to && re.test(k)){ if (!S.deckMeta[to]) S.deckMeta[to] = S.deckMeta[k]; delete S.deckMeta[k]; n++; }
+    const fix = d => (typeof d === "string" && d.startsWith("u:") && d.slice(2) !== to && re.test(d.slice(2))) ? "u:" + to : d;
+    if (S.settings){ if (Array.isArray(S.settings.decks)){ const a = Array.from(new Set(S.settings.decks.map(fix))); if (a.join("|") !== S.settings.decks.join("|")){ S.settings.decks = a; n++; } }
+      for (const k of ["deck", "callDeck"]) if (fix(S.settings[k]) !== S.settings[k]){ S.settings[k] = fix(S.settings[k]); n++; } }
+    for (const x of (S.interviews || [])) if (fix(x.deck) !== x.deck){ x.deck = fix(x.deck); n++; }
+    if (n && typeof save === "function") setTimeout(() => { try { save(true); } catch (e) {} }, 0);
+    return n > 0; } catch (e) { return false; } }
+function rebuildCatalog(){ aiDeckMerge(); CAT = K.buildCatalog(CONTENT, S.custom, S.myAlts); buildChunkLex(); }
 buildChunkLex();
 const QBY = {};
 function rebuildQ(){ for (const k of Object.keys(QBY)) delete QBY[k]; for (const q of CONTENT.QUESTIONS) QBY[q.id] = q; for (const q of (S.customQ || [])) QBY[q.id] = q; }
@@ -4692,6 +4707,8 @@ function sessionCtx(extra){
   return Object.assign({cat:CAT, prog:S.cards, todayN:dnum(today()), newLimit: typeof newLimitToday === "function" ? newLimitToday() : S.settings.newPerDay, forceNew: (typeof newPausedToday === "function" && newPausedToday()) ? newLimitToday() : 0, newUsed:newUsedToday(),
     acc:K.tagAgg(S.tags, today(), 0, 14), mode:interviewMode(), questions:(typeof jobOwnsIv === "function" && jobOwnsIv()) ? [] : deckQuestions(curDeck()), filter:deckPred(curDeck()), answers:S.answers, ivDue:S.ivDue, today:dnum(today())}, extra || {});
 }
+/* v1.80.12：只练指定的这几张卡（刚导入的），不受每天新卡上限的限制 */
+function startCardsNow(ids, title){ const set = new Set(ids); if (!set.size) return; startSession("std", {filter: c => set.has(c.id), questions: [], newLimit: newUsedToday() + set.size + 5}, title || "刚导入的卡"); }
 /* 游戏模式只出“说英语”的卡：每张都能出招。面试长回答、听力题、新单词介绍留在学习模式 */
 function gameItems(items){
   const sp = items.filter(it => it.k === "card" && CAT.byId[it.id] && !(CAT.byId[it.id].t === "w" && !S.cards[it.id]));
@@ -4699,8 +4716,13 @@ function gameItems(items){
 }
 function startSession(kind, extra, title, replace){
   if (kind === "listen" && muted()){ toast("现在声音关着。听力练习要先打开“播放声音”"); return; }
-  const items = K.buildSession(kind, sessionCtx(Object.assign({quiet: !!L.quiet, mute: muted()}, extra || {})));
-  if (!items.length){ toast("这一类现在没有要练的题"); return; }
+  const ctx0 = sessionCtx(Object.assign({quiet: !!L.quiet, mute: muted()}, extra || {}));
+  const items = K.buildSession(kind, ctx0);
+  if (!items.length){
+    /* v1.80.12：挑不出来，是因为这里全是新卡、今天的新卡又学满了：问一句要不要现在就学（刚导入的卡最常这样） */
+    const used = newUsedToday(), lim = ctx0.newLimit || 12, nNew = kind === "listen" ? 0 : CAT.cards.filter(c => c.t !== "l" && ctx0.filter(c) && !S.cards[c.id]).length;
+    if (nNew && used >= lim){ sheet("今天的新卡学满了", `这里有 ${nNew} 张新卡还没学。今天的新卡已经学了 ${used} 张，到了每天的上限。现在就学这些吗？`, "现在就学").then(ok => { if (ok) startSession(kind, Object.assign({}, extra || {}, {newLimit: used + Math.min(nNew, 15)}), title, replace); }); return; }
+    toast("这一类现在没有要练的题"); return; }
   RUN.game = !!RUN.nextGame; RUN.nextGame = false;
   RUN.items = RUN.game ? gameItems(items) : items; RUN.i = 0; RUN.title = title || "今天的练习"; RUN.kind = kind;
   RUN.res = {good:0, hard:0, again:0, pb:0, ms:[], listenOk:0, listenN:0, iv:0}; RUN.t0 = Date.now(); RUN.weak = {}; RUN.retries = {}; RUN.battle = []; RUN.batDone = false; RUN.batMis = 0;
@@ -6979,7 +7001,12 @@ VIEWS.reader = {
   leave(){ rdStop(); }
 };
 ACT["rd-play"] = () => { if (RD.on) rdStop(); else rdPlay(RD.i || 0); };
-ACT["rd-from"] = el => { rdStop(); RD.i = +el.dataset.i || 0; rdPlay(RD.i); };
+/* v1.80.11：点一句从那一句开始。以前这里先无条件“取消”朗读、紧接着就读：安卓 Chrome 刚取消完马上读，这一句会被吞掉。
+   现在：正在读就先停、等 0.25 秒再读；没在读就直接读，不去取消。点下去这一句马上高亮。连着点几下，只读最后点的那句 */
+ACT["rd-from"] = el => { const i = Math.max(0, Math.min(RD.sents.length - 1, +el.dataset.i || 0)); let busy = false; try { busy = speechSynthesis.speaking || speechSynthesis.pending; } catch (e) {}
+  const was = RD.on; RD.on = false; RD.tok++; if (was){ Wake.off(); Act.stop(); }
+  RD.i = i; rdMark(i, "say"); const tok = RD.tok;
+  if (busy){ TTS.cancel(); setTimeout(() => { if (RD.tok === tok) rdPlay(i); }, 250); } else rdPlay(i); };
 ACT["rd-mode"] = el => { L.rdMode = el.dataset.v; saveLocal(); const t = UI.top(); UI.replace("reader", t ? t.params : {}); };
 ACT["rd-src"] = el => { UI.replace("reader", {q: el.dataset.q, src: el.dataset.v}); };
 CHG.rdopt = el => { L[el.dataset.key] = el.checked; saveLocal(); if (el.dataset.key === "rdHide"){ const l = $(".rd-list"); if (l) l.classList.toggle("rd-hide", el.checked); } };
@@ -7238,6 +7265,10 @@ ACT["imp-apply"] = () => {
   const dk = Array.from(new Set(r.cards.map(c => c.deck).concat(r.questions.map(q => q.deck))))[0];
   IMP_SRC = [];
   const jobish = (r.apps || []).length || r.questions.length;
+  /* v1.80.12：AI 练习导回来的卡（30 张以内），问要不要现在就练这几张。以前只说“英语页可以选这个题库单独练”，
+     可新卡每天有上限，学满了再去选这个题库，练习里一张也挑不出来（“这一类现在没有要练的题”） */
+  const nc = r.cards.length, cids = r.cards.map(c => c.id).filter(id => CAT.byId[id] && !S.cards[id]);
+  if (!jobish && nc && nc <= 30 && cids.length && r.cards.every(c => c.deck === K.AI_DECK)){ UI.back();   /* 只在 AI 练习导回来的卡（题库“AI 对话”）时问：别的导入照旧只提示一句 */ setTimeout(async () => { if (await sheet(`导入好了：${nc} 张卡`, `都放在“${dk === "core" ? "通用" : dk === "daily" ? "日常生活" : dk}”题库里，以后会按每天的新卡额度慢慢排进日常练习。也可以现在就把这 ${cids.length} 张练一遍。`, "现在就练这几张")) startCardsNow(cids, "刚导入的卡"); }, 350); return; }
   toast(`导入好了：卡片 ${r.cards.length}，题目 ${r.questions.length}${(r.apps || []).length ? `，投递 ${r.apps.length}` : ""}` + (jobish ? "。在求职页能看到" : dk ? `。英语页可以选“${dk}”单独练` : "")); UI.back();
 };
 VIEWS.custom = {
@@ -8133,7 +8164,7 @@ function aiRules(deck){ return `规则：
    - 对方误会的地方，以及我应该怎么说；
    - 我可能读错、被听错的词；
    - 值得学的说法（5 个以内）。
-4. 最后在一个代码块里给我导入码，第一行写“题库 | ${deck}”。说错的每句一行：改 | 我的原句 | 正确说法 | 类型 | 提示；值得学的说法每个一行：卡 | 中文 | English | 类型 | 提示。类型只能从这些里选：${aiTypes()}。
+4. 最后在一个代码块里给我导入码，第一行写“题库 | AI 对话”。说错的每句一行：改 | 我的原句 | 正确说法 | 类型 | 提示；值得学的说法每个一行：卡 | 中文 | English | 类型 | 提示。类型只能从这些里选：${aiTypes()}。
 分析和导入码请用文字写出来（用语音模式练的话，结束时切回文字）。`; }
 function aiQText(q){ return String((q && ((q.v && q.v[0]) || q.q || q.en)) || "").trim(); }
 function aiKeysOf(q){ const a = (S.answers || {})[q && q.id] || {}; const k = (a.keys || []).filter(x => String(x).trim()); if (k.length) return k.join("；");
@@ -16977,12 +17008,13 @@ ACT["rd-word"] = el => {
   const w = rdNorm(all[i]); rdPop(w, false, i);
 };
 function rdPop(t, phrase, i){ const p = $("#rdPop"); if (!p) return;
-  p.innerHTML = `<div class="card rd-popc"><b class="en">${esc(t)}</b><div class="row-gap" style="margin-top:6px"><button class="btn sm" data-act="rd-say" data-t="${esc(t)}">▶ 听</button><button class="btn sm primary" data-act="rd-want" data-t="${esc(t)}">加进想学的${phrase ? "短语" : "词"}</button>${phrase ? "" : `<button class="btn sm ghost" data-act="rd-from" data-i="${i}">从这里选短语</button>`}</div>${phrase ? "" : `<p class="small muted" style="margin-top:4px">选短语：点“从这里选短语”，再点短语的最后一个词</p>`}</div>`;
+  p.innerHTML = `<div class="card rd-popc"><b class="en">${esc(t)}</b><div class="row-gap" style="margin-top:6px"><button class="btn sm" data-act="rd-say" data-t="${esc(t)}">▶ 听</button><button class="btn sm primary" data-act="rd-want" data-t="${esc(t)}">加进想学的${phrase ? "短语" : "词"}</button>${phrase ? "" : `<button class="btn sm ghost" data-act="rdg-from" data-i="${i}">从这里选短语</button>`}</div>${phrase ? "" : `<p class="small muted" style="margin-top:4px">选短语：点“从这里选短语”，再点短语的最后一个词</p>`}</div>`;
   p.scrollIntoView({block:"nearest", behavior:"smooth"}); }
 ACT["rd-say"] = el => { rdStopAll(); rdSay(el.dataset.t, 0.85); };
 ACT["rd-want"] = el => { const t = el.dataset.t; wwNorm(); myWordAdd(t);   /* v1.79.0：以前存的是字符串，问 AI 页显示不出来 */
   if (!S.wantWords.some(x => String(x.w).toLowerCase() === t.toLowerCase())){ const sent = document.querySelector(".sl-sent"); S.wantWords.push({w:t, ctx: sent ? sent.textContent.replace(/\s+/g, " ").trim().slice(0, 200) : "", ts:Date.now()}); } save(); toast(`加进“想学的”了（${S.wantWords.length}）`); const p = $("#rdPop"); if (p) p.innerHTML = ""; };
-ACT["rd-from"] = el => { RDG.sel = {a:RDG.cur, i:+el.dataset.i}; UI.render(); toast("再点短语的最后一个词"); };
+/* v1.80.11：改名 rdg-from。以前也叫 rd-from，和跟读页“点一句从那句开始”撞了名，这个文件后加载，把跟读页的覆盖了：跟读页点句子变成了这里的“选短语” */
+ACT["rdg-from"] = el => { RDG.sel = {a:RDG.cur, i:+el.dataset.i}; UI.render(); toast("再点短语的最后一个词"); };
 ACT["rd-retell"] = async () => { const btn = $("#rdMic"), h = $("#rdHeard"); if (RDG.retell && RDG.retell.on){ try { stopAny(); } catch (e) {} return; }
   RDG.retell = {on:true}; micState(btn, "live"); if (h) h.textContent = "在听……";
   const r = await listenAny({manual:true, maxMs:90000, idleMs:600000, btn, heard:h}); micState(btn, null); RDG.retell = {on:false, text:((r && r.text) || "").trim()};
@@ -23554,6 +23586,18 @@ Object.assign(I18N_EN, {
  "没有找到这些题。": "Couldn't find these questions.",
  "先勾几道题": "Tick a few questions first",
  "{0}：挑的题": "{0}: picked questions"
+});
+
+/* v1.80.12：AI 对话题库、新卡上限、刚导入的卡 */
+Object.assign(I18N_EN, {
+ "AI 对话": "AI conversations",
+ "今天的新卡学满了": "Today's new cards are used up",
+ "这里有 {n} 张新卡还没学。今天的新卡已经学了 {n} 张，到了每天的上限。现在就学这些吗？": "There are {n} new cards here you haven't learned. You've already learned {n} new cards today, which is the daily limit. Learn these now?",
+ "现在就学": "Learn them now",
+ "导入好了：{n} 张卡": "Imported: {n} cards",
+ "都放在“{0}”题库里，以后会按每天的新卡额度慢慢排进日常练习。也可以现在就把这 {n} 张练一遍。": "They're in the “{0}” bank. They'll join your daily practice a few at a time, within the daily new-card limit. Or practice these {n} now.",
+ "现在就练这几张": "Practice these now",
+ "刚导入的卡": "Just imported"
 });
 
 /* 语言登记表：设置里的“界面语言”选项从这里来 */
