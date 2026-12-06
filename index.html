@@ -1224,6 +1224,16 @@ i.lbl{font-style:normal}
 .jp-pick{display:flex;align-items:center;padding:6px 2px;cursor:pointer;flex:0 0 auto}
 .jp-pick input{width:22px;height:22px;margin:0;accent-color:var(--c)}
 
+/* v1.80.13：录音转文字页面：正在转写、排队的 */
+.asr-run .asr-job{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
+.asr-run .asr-job:first-of-type{border-top:0}
+.asr-job b{display:block;font-weight:600}
+.asr-job .grow span{display:block;font-size:13px;color:var(--muted);margin-top:1px}
+.asr-spin{display:inline-block;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--c);animation:mic-spin .9s linear infinite;flex:0 0 auto;box-sizing:border-box}
+.asr-line .asr-spin{width:14px;height:14px;border-width:2px;margin-right:6px;vertical-align:-2px}
+.asr-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--line);margin:0 4px;flex:0 0 auto}
+@media (prefers-reduced-motion: reduce){.asr-spin{animation:none}}
+
 .has-ai-only{display:none!important}
 .has-ai .has-ai-only{display:inline-flex!important}
 code{font-size:12.5px;background:var(--surface2);padding:1px 5px;border-radius:5px;word-break:break-all}
@@ -1244,7 +1254,7 @@ details>summary{cursor:pointer;font-weight:600;color:var(--ink2)}
 <button data-act="tab" data-v="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>我的</span></button>
 </nav>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script>window.__BUILD__={"pwa": true, "version": "1.80.12"};</script>
+<script>window.__BUILD__={"pwa": true, "version": "1.80.13"};</script>
 <script>
 const SCENE_SRC = {"day": "scenes/day.webp", "night": "scenes/night.webp", "garage": "scenes/garage.webp", "factory": "scenes/factory.webp", "forest": "scenes/forest.webp", "forestN": "scenes/forestN.webp", "gday": "scenes/gday.webp", "gnight": "scenes/gnight.webp", "gforest": "scenes/gforest.webp", "gforestN": "scenes/gforestN.webp", "amuse": "scenes/amuse.webp", "amuseN": "scenes/amuseN.webp", "moon": "scenes/moon.webp", "gas": "scenes/gas.webp", "gasN": "scenes/gasN.webp"};
 const SCENE_FRONT = {"day": "", "night": "", "garage": "", "factory": "", "forest": "", "forestN": "", "gday": "scenes/gday_front.webp", "gnight": "scenes/gnight_front.webp", "gforest": "scenes/gforest_front.webp", "gforestN": "scenes/gforestN_front.webp", "amuse": "scenes/amuse_front.webp", "amuseN": "scenes/amuseN_front.webp", "moon": "scenes/moon_front.webp", "gas": "scenes/gas_front.webp", "gasN": "scenes/gasN_front.webp"};
@@ -4076,6 +4086,9 @@ const ASR = {
     const k = job.kind && this.kinds && this.kinds[job.kind];
     /* 登记过类型的任务（录音文件、复盘录音、日记）：录音先存进 IndexedDB，刷新或者关掉 app 以后还能接着转 */
     if (k){
+      /* v1.80.13：同一段录音已经在转、在排队，就不再加一遍（以前连按几下会转好几遍） */
+      job.key = this.keyOf(job);
+      if (!job.resumed && job.key && this.hasKey(job.key)){ try { toast("这段已经在转写了，转好了会提醒你"); } catch (e) {} return null; }
       if (!job.resumed){ S.asrQ = S.asrQ || []; S.asrQ.push({id:job.id, kind:job.kind, meta:job.meta || {}, label:job.label, at:Date.now()}); save(); IDB.put("asrq:" + job.id, job.blob); }
       const meta = job.meta || {}, done = job.onDone, err = job.onErr;
       job.onDone = text => { this.forget(job.id); try { k.done(meta, text); } catch (e) {} if (done) try { done(text); } catch (e) {} };
@@ -4086,6 +4099,8 @@ const ASR = {
     this.ensure(); this.paint(); if (!this.cur) this.next(); return job.id;
   },
   kinds:{},
+  keyOf(job){ const m = job.meta || {}; if (job.kind === "file") return m.sig ? "file|" + m.sig : ""; return job.kind + "|" + JSON.stringify(m); },
+  hasKey(key){ return [this.cur].concat(this.q).some(j => j && j.key === key); },
   forget(id){ S.asrQ = (S.asrQ || []).filter(x => x.id !== id); save(); IDB.del("asrq:" + id); },
   /* 上次没转完的（刷新了、关掉了），接着转 */
   async resume(){
@@ -4105,7 +4120,7 @@ const ASR = {
     this.cur = this.q.shift(); this.curT = Date.now(); this.lock();
     if (this.cur.kind === "load"){ this.status = ""; this.paint(); this.w.postMessage({type:"load", id:this.cur.id, cfg:{id:(ASR_MODELS[this.cur.model] || ASR_MODELS.large).id, gpu:!!L.asrGpu}}); return; }
     this.status = "准备音频……"; this.paint();
-    try { const audio = await this.decode(this.cur.blob); this.status = ""; this.paint();
+    try { const audio = await this.decode(this.cur.blob); this.status = ""; if (this.cur) this.cur.durS = audio.length / 16000; this.paint();   /* v1.80.13：录音多长，录音转文字页面上显示 */
       this.w.postMessage({type:"run", id:this.cur.id, audio, cfg:{id:(ASR_MODELS[this.cur.model || L.asrModel] || ASR_MODELS.base).id, gpu:!!L.asrGpu}}, [audio.buffer]); }
     catch (e){ const j = this.cur; this.cur = null; this.status = ""; if (j && j.onErr) j.onErr("这段录音解不开（" + ((e && e.message) || e) + "）"); this.next(); }
   },
@@ -6245,9 +6260,9 @@ function soloAsrHTML(q, at){
     <button class="btn sm" style="margin-top:8px" data-act="solo-ask" data-q="${q.id}">存起来问 AI</button></div>`;
 }
 /* 转写任务的几种类型：转好以后把文字放到对应的地方；另外都存一份到“我的 → 录音转文字”的列表里，随时能找到 */
-function asrKeep(label, text){
+function asrKeep(label, text, kind){
   S.asrDocs = S.asrDocs || [];
-  S.asrDocs.push({id:"d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name:label, ts:Date.now(), status:"done", text});
+  S.asrDocs.push({id:"d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name:label, ts:Date.now(), status:"done", text, kind:kind || ""});
   if (S.asrDocs.length > 30) S.asrDocs.splice(0, S.asrDocs.length - 30);
 }
 function asrRefresh(name){ const t = UI.top(); if (t && t.name === name) UI.render(); }
@@ -6260,7 +6275,7 @@ ASR.kinds = {
   cr: {
     done(m, text){
       const r2 = crRec(m.rec); if (r2){ r2.asr = r2.asr || {}; r2.asr[m.q] = text; r2.note = r2.note || {}; if (!(r2.note[m.q] || "").trim()) r2.note[m.q] = text; }
-      asrKeep("模拟面试的一段回答", text); save();
+      asrKeep("模拟面试的一段回答", text, "cr"); save();
       const t = UI.top(); const here = t && ((t.name === "callrev" && t.params && t.params.id === m.rec) || (typeof CV !== "undefined" && CV && CV.recId === m.rec));
       const ta = here && document.getElementById("crn-" + m.i);
       if (ta){ if (!ta.value.trim()) ta.value = text; const d = ta.closest("details"); if (d) d.open = true; ACT["cr-check"]({dataset:{id:m.rec, q:m.q, i:m.i}}); }
@@ -6271,14 +6286,14 @@ ASR.kinds = {
   solo: {
     done(m, text){
       S.soloText = S.soloText || {}; S.soloText[m.q] = {text, at:m.at};
-      asrKeep("彩排：" + ((QBY[m.q] || {}).zh || m.q), text); save();
+      asrKeep("彩排：" + ((QBY[m.q] || {}).zh || m.q), text, "solo"); save();
       const st = RUN.stage; if (st && st.q && st.q.id === m.q && st.recAt === m.at){ const b = $("#ivAsr"); if (b) b.innerHTML = soloAsrHTML(st.q, m.at); }
     },
     fail(m, msg){ const st = RUN.stage; if (st && st.q && st.q.id === m.q){ const b = $("#ivAsr"); if (b) b.innerHTML = `<p class="small">没转成：${esc(msg)}</p><button class="btn sm" data-act="iv-asr">再试一次</button>`; } },
     go: () => ["asr", {}]
   },
   journal: {
-    done(m, text){ const x = (S.journal || []).find(y => y.id === m.e); if (x) x.asr = text; asrKeep("日记录音", text); save(); asrRefresh("journal"); },
+    done(m, text){ const x = (S.journal || []).find(y => y.id === m.e); if (x) x.asr = text; asrKeep("日记录音", text, "journal"); save(); asrRefresh("journal"); },
     fail(m, msg){ toast("这条没转成：" + msg, 6000); },
     go: () => ["journal", {}]
   }
@@ -6311,8 +6326,7 @@ ACT["j-asr"] = async el => {
   if (!await asrOK()) return;
   let blob = null; try { blob = await IDB.get(e.rec); } catch (err) {}
   if (!blob){ toast("这条日记的录音已经不在了"); return; }
-  ASR.enqueue({blob, label:"日记 " + e.date, kind:"journal", meta:{e:e.id}});
-  toast("开始转写，好了会提醒你");
+  if (ASR.enqueue({blob, label:"日记 " + e.date, kind:"journal", meta:{e:e.id}})) toast("开始转写，好了会提醒你");   /* v1.80.13：已经在转就不再加 */
 };
 CHG.crnote = el => { const rec = crRec(el.dataset.id); if (!rec) return; rec.note = rec.note || {}; rec.note[el.dataset.q] = el.value; save(); };
 ACT["cr-check"] = el => {
@@ -7268,7 +7282,7 @@ ACT["imp-apply"] = () => {
   /* v1.80.12：AI 练习导回来的卡（30 张以内），问要不要现在就练这几张。以前只说“英语页可以选这个题库单独练”，
      可新卡每天有上限，学满了再去选这个题库，练习里一张也挑不出来（“这一类现在没有要练的题”） */
   const nc = r.cards.length, cids = r.cards.map(c => c.id).filter(id => CAT.byId[id] && !S.cards[id]);
-  if (!jobish && nc && nc <= 30 && cids.length && r.cards.every(c => c.deck === K.AI_DECK)){ UI.back();   /* 只在 AI 练习导回来的卡（题库“AI 对话”）时问：别的导入照旧只提示一句 */ setTimeout(async () => { if (await sheet(`导入好了：${nc} 张卡`, `都放在“${dk === "core" ? "通用" : dk === "daily" ? "日常生活" : dk}”题库里，以后会按每天的新卡额度慢慢排进日常练习。也可以现在就把这 ${cids.length} 张练一遍。`, "现在就练这几张")) startCardsNow(cids, "刚导入的卡"); }, 350); return; }
+  if (!jobish && nc && nc <= 30 && cids.length && r.cards.every(c => c.deck === K.AI_DECK || c.deck === ASR_DECK)){ UI.back();   /* 只在 AI 练习导回来的卡（题库“AI 对话”）时问：别的导入照旧只提示一句 */ setTimeout(async () => { if (await sheet(`导入好了：${nc} 张卡`, `都放在“${dk === "core" ? "通用" : dk === "daily" ? "日常生活" : dk}”题库里，以后会按每天的新卡额度慢慢排进日常练习。也可以现在就把这 ${cids.length} 张练一遍。`, "现在就练这几张")) startCardsNow(cids, "刚导入的卡"); }, 350); return; }
   toast(`导入好了：卡片 ${r.cards.length}，题目 ${r.questions.length}${(r.apps || []).length ? `，投递 ${r.apps.length}` : ""}` + (jobish ? "。在求职页能看到" : dk ? `。英语页可以选“${dk}”单独练` : "")); UI.back();
 };
 VIEWS.custom = {
@@ -7695,19 +7709,19 @@ ACT["cr-asr"] = async el => {
   let blob = null; try { blob = (CV && CV.st && CV.recId === rec.id && CV.st.recs && CV.st.recs[i] && CV.st.recs[i].blob) || await IDB.get("cr:" + rec.id + ":" + i); } catch (e) {}
   if (!blob){ toast("这段录音已经不在了（只保留最近 5 次模拟的录音）"); return; }
   const n = rec.segs.filter(s => s.k === "q").findIndex(s => s.qid === qid) + 1;
-  ASR.enqueue({blob, label:`模拟面试第 ${n || "?"} 题`, kind:"cr", meta:{rec:rec.id, q:qid, i}});
-  toast("开始转写，好了会提醒你");
+  if (ASR.enqueue({blob, label:`模拟面试第 ${n || "?"} 题`, kind:"cr", meta:{rec:rec.id, q:qid, i}})) toast("开始转写，好了会提醒你");
 };
 VIEWS.asr = {
   tab:"me",
   render(){
     const list = (S.asrDocs || []).slice().reverse();
-    const row = d => `<div class="panel"><div class="row-gap" style="justify-content:space-between;align-items:center"><b>${esc(d.name)}</b><span class="small muted">${esc(fmtWhen(d.ts))}</span></div>
+    const row = d => `<div class="panel"><div class="row-gap" style="justify-content:space-between;align-items:center"><b>${esc(d.name)}</b><span class="small muted"><span>${esc(ASR_KIND_L[asrDocKind(d)])}</span> · <span>${esc(fmtWhen(d.ts))}</span></span></div>
       ${d.status === "done" ? `<div class="en asr-text" style="margin-top:8px;font-size:15.5px">${esc(d.text || "（没识别出内容）")}</div><div class="row-gap" style="margin-top:8px"><button class="btn sm" data-act="asr-copy" data-id="${d.id}">复制文字</button><button class="btn sm primary" data-act="asr-claude" data-id="${d.id}">发给 AI 分析</button><button class="btn sm ghost" data-act="asr-del" data-id="${d.id}">删除</button></div>`
         : d.status === "error" ? `<p class="small" style="margin-top:6px">没转成：${esc(d.err || "")}</p><button class="btn sm ghost" data-act="asr-del" data-id="${d.id}">删除</button>`
-        : `<p class="small muted" style="margin-top:6px">排队中或正在转写……转好了会提醒你。</p>`}</div>`;
+        : (ASR.cur && ASR.cur.meta && ASR.cur.meta.doc === d.id ? `<p class="small muted asr-line" style="margin-top:6px"><span class="asr-spin" aria-hidden="true"></span>正在转写……转好了会提醒你。</p>` : `<p class="small muted" style="margin-top:6px">排队中，转好了会提醒你。</p>`)}</div>`;
     return `<div class="wrap">${backBtn()}<h2>录音转文字</h2>
       <p class="muted small" style="margin:6px 0 10px">在手机上识别英文录音，比如实验室开会、面试的录音。识别在后台进行，转写的时候你可以去练别的，转好了会提醒你。</p>
+      <div id="asrRun">${asrRunHTML()}</div>
       ${ASR.supported() ? `<div class="panel small" id="asrCur" style="margin-bottom:12px">正在查看用的是哪个模型……</div>
         <label class="btn primary block" style="text-align:center">选录音文件（可以一次选几个）<input type="file" id="asrFile" accept="audio/*,video/*" multiple data-chg="asr-file" style="display:none"></label>
         <p class="small muted" style="margin-top:8px">很长的录音（比如一小时）在手机上会很慢，也可能内存不够，最好先剪成 20 分钟以内的几段，或者在电脑浏览器里打开 app 转。</p>
@@ -7729,6 +7743,7 @@ async function asrModelsPaint(){
   const d = info[cur]; if (d && d.files > 0 && !L.asrReady){ L.asrReady = true; saveLocal(); }
 }
 VIEWS.asr.mount = async () => {
+  asrViewTick();
   const el = document.getElementById("asrCur"); if (!el) return;
   const info = await ASR.cacheInfo(); const k = L.asrModel || "base", m = ASR_MODELS[k], have = info[k] && info[k].files > 0;
   if (have && !L.asrReady){ L.asrReady = true; saveLocal(); }
@@ -7748,16 +7763,56 @@ CHG["asr-file"] = async el => {
   const files = Array.from(el.files || []); el.value = ""; if (!files.length) return;
   if (!await asrOK()) return;
   S.asrDocs = S.asrDocs || [];
+  let dup = 0;
   for (const f of files){
-    const d = {id:"d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name:f.name, ts:Date.now(), status:"queued", text:""};
+    const sig = [f.name, f.size, f.lastModified || ""].join("|");   /* v1.80.13：同一个文件已经在转、在排队，就不再加 */
+    if (ASR.hasKey("file|" + sig)){ dup++; continue; }
+    const d = {id:"d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name:f.name, ts:Date.now(), status:"queued", text:"", kind:"file"};
     S.asrDocs.push(d); if (S.asrDocs.length > 20) S.asrDocs.splice(0, S.asrDocs.length - 20);
-    ASR.enqueue({blob:f, label:f.name, kind:"file", meta:{doc:d.id}});
+    ASR.enqueue({blob:f, label:f.name, kind:"file", meta:{doc:d.id, sig}});
   }
-  save(); UI.render(); toast(`开始转写 ${files.length} 个文件`);
+  save(); UI.render(); const nOk = files.length - dup; toast(nOk ? `开始转写 ${nOk} 个文件` + (dup ? `（${dup} 个已经在转了，没再加）` : "") : "这些文件已经在转写了，转好了会提醒你");
 };
 ACT["asr-copy"] = async el => { const d = (S.asrDocs || []).find(x => x.id === el.dataset.id); if (d){ const ok = await copyText(d.text || ""); toast(ok ? "复制好了" : "复制没成功"); } };
-ACT["asr-claude"] = el => { const d = (S.asrDocs || []).find(x => x.id === el.dataset.id); if (!d) return;
-  sendToClaude(`下面是一段英文录音的转写（${d.name}，在手机上用 Whisper 识别的，可能有识别错误，也可能把小的语法错自动修好了）。请帮我：\n1. 找出我说的句子里的语法错误和不自然的地方，给出正确说法；\n2. 挑出别人说的、值得我学的地道说法；\n3. 最后给我导入码：我说错的写“改 | 我的原句 | 正确说法 | 类型 | 提示”，值得学的说法写“卡 | 中文 | 英文 | 类型 | 提示”或者“听 | 英文 | 中文”。\n如果分不清哪句是我说的，就先问我。\n\n${String(d.text || "").slice(0, 12000)}`); };
+/* ---------- v1.80.13：正在转写、排队的（录音转文字页面最上面）；按来源分的“发给 AI 分析” ----------
+   以前转写过程中这个页面只显示用“选录音文件”加进来的，日记、模拟面试、彩排的录音转好了才出现；v1.80.4 以后转写时也不再一直显示进度条，
+   就看不出有没有开始。Whisper 转写时不报进度，所以显示：哪段正在转（转圈）、录音多长、已经转了多久；后面还排着哪几段；上次没转完的。页面每秒更新一次 */
+const ASR_DECK = "录音整理", ASR_KIND_L = {journal:"日记", cr:"模拟面试", solo:"彩排", file:"录音"};
+function asrDocKind(d){ return d.kind || (/^日记/.test(d.name || "") ? "journal" : /^模拟面试/.test(d.name || "") ? "cr" : /^彩排/.test(d.name || "") ? "solo" : "file"); }
+function asrFmtDur(s){ s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60), r = s % 60; return m ? (r ? `${m} 分 ${r} 秒` : `${m} 分钟`) : `${r} 秒`; }
+function asrRunHTML(){
+  if (typeof ASR === "undefined") return "";
+  const cur = ASR.cur && !ASR.cur.quiet ? ASR.cur : null, q = ASR.q.filter(j => !j.quiet && j.kind !== "load");
+  const left = (S.asrQ || []).filter(m => !ASR.q.some(j => j.id === m.id) && !(ASR.cur && ASR.cur.id === m.id));
+  if (!cur && !q.length && !left.length) return "";
+  const rows = [];
+  if (cur){ const pct = ASR.dlPct(), dl = pct >= 0 && pct < 100, el = ASR.curT ? (Date.now() - ASR.curT) / 1000 : 0;
+    const what = cur.kind === "load" || dl ? (dl ? `正在下载识别模型 ${pct}%` : "正在准备识别模型") : ASR.status ? ASR.status : cur.durS ? `正在转写：录音约 ${asrFmtDur(cur.durS)}，已经转了 ${asrFmtDur(el)}` : `正在转写，已经转了 ${asrFmtDur(el)}`;
+    rows.push(`<div class="asr-job"><span class="asr-spin" aria-hidden="true"></span><div class="grow"><b>${esc(cur.kind === "load" ? "识别模型" : cur.label || "录音")}</b><span>${esc(what)}</span></div></div>`); }
+  q.forEach((j, i) => { const ahead = i + (cur ? 1 : 0); rows.push(`<div class="asr-job"><span class="asr-dot" aria-hidden="true"></span><div class="grow"><b>${esc(j.label || "录音")}</b><span>${ahead ? `排队中，前面还有 ${ahead} 段` : "排队中，马上开始"}</span></div></div>`); });
+  if (left.length) rows.push(`<div class="asr-job"><span class="asr-dot" aria-hidden="true"></span><div class="grow"><b>上次没转完的 ${left.length} 段</b><span>页面刷新了，或者 app 被关掉了</span></div><button class="btn sm primary" data-act="asr-resume">接着转</button></div>`);
+  return `<div class="panel asr-run" role="status"><div class="small muted" style="margin-bottom:4px">正在转写和排队的</div>${rows.join("")}</div>`;
+}
+const asrSig = () => [ASR.cur && ASR.cur.id, ASR.q.map(j => j.id).join(","), (S.asrDocs || []).length, (S.asrDocs || []).filter(d => d.status === "done").length, (S.asrQ || []).length].join("|");
+let ASR_VIEW_T = 0;
+function asrViewTick(){ clearInterval(ASR_VIEW_T); let sig = asrSig();
+  ASR_VIEW_T = setInterval(() => { const t = UI.top(); if (!t || t.name !== "asr"){ clearInterval(ASR_VIEW_T); return; }
+    const s2 = asrSig(); if (s2 !== sig){ sig = s2; UI.render(); return; }   /* 开始转、转好了、排队变了：整页重画（转好的出现在下面） */
+    const box = document.getElementById("asrRun"); if (box) box.innerHTML = asrRunHTML(); }, 1000); }
+/* “发给 AI 分析”：日记全是自己说的，模拟面试、彩排是一段回答，别的录音可能有好几个人；导入码都放进“录音整理” */
+function asrPrompt(d){ const k = asrDocKind(d), t = String(d.text || "").slice(0, 12000), ty = typeof aiTypes === "function" ? `类型只能从这些里选：${aiTypes()}。` : "";
+  const code = `最后在一个代码块里给我导入码，第一行写“题库 | ${ASR_DECK}”。`;
+  if (k === "journal") return [`下面是我自己说的一段英语日记（在手机上用 Whisper 转的文字），全部是我一个人说的。Whisper 可能识别错个别词，也可能把小的语法错自动修好了，只按文字里有的来。`, `请帮我：`,
+    `1. 找出语法错误和不自然的地方：我的原句 → 更自然的说法 → 为什么（中文，简短）；`, `2. 找出我绕了半天、明显想不起词的地方，告诉我一句更简单直接的说法；`, `3. 我反复出现的错误规律，最多 3 条；`,
+    `4. ${code}说错的每句一行：改 | 我的原句 | 正确说法 | 类型 | 提示；我想说但没说好的每个一行：卡 | 中文意思 | 英文说法 | 类型 | 提示。${ty}`, "", t].join("\n");
+  if (k === "cr" || k === "solo") return [`下面是我模拟面试时的一段回答（在手机上用 Whisper 转的文字，可能有识别错误，也可能把小的语法错自动修好了）。`, `请帮我：`,
+    `1. 先说这段回答有没有直接回答问题、结构清不清楚；`, `2. 语法错误和不自然的地方：我的原句 → 更自然的说法 → 为什么；`, `3. 给我一版更好的回答：第一句直接回答问题，句子短，大多 13 个词以内；`,
+    `4. ${code}说错的每句一行：改 | 我的原句 | 正确说法 | 类型 | 提示；值得记住的说法每个一行：卡 | 中文意思 | 英文说法 | 类型 | 提示。${ty}`, "", t].join("\n");
+  return [`下面是一段英文录音的转写（${d.name}，在手机上用 Whisper 识别的，可能有识别错误，也可能把小的语法错自动修好了）。里面可能有好几个人在说话。`, `请帮我：`,
+    `1. 找出我说的句子里的语法错误和不自然的地方，给出正确说法；`, `2. 挑出别人说的、值得我学的地道说法，说明什么时候用；`,
+    `3. ${code}我说错的写“改 | 我的原句 | 正确说法 | 类型 | 提示”，值得学的说法写“卡 | 中文 | 英文 | 类型 | 提示”或者“听 | 英文 | 中文”。${ty}`, `如果分不清哪句是我说的，就先问我。`, "", t].join("\n"); }
+ACT["asr-claude"] = el => { const d = (S.asrDocs || []).find(x => x.id === el.dataset.id); if (!d) return; sendToClaude(asrPrompt(d)); };
+
 ACT["asr-del"] = el => { S.asrDocs = (S.asrDocs || []).filter(x => x.id !== el.dataset.id); save(); UI.render(); };
 CHG.srlong = el => { L.srLong = el.value === "on"; saveLocal(); toast(L.srLong ? "说话中间停一下也不会断了" : "改回手机默认"); };
 /* v1.78.0：每条带上 app 当时的判断和提示（存的时候记下的），让 AI 一起检查判断对不对；判断有问题的单独列出来，拿去改判断规则 */
@@ -23598,6 +23653,25 @@ Object.assign(I18N_EN, {
  "都放在“{0}”题库里，以后会按每天的新卡额度慢慢排进日常练习。也可以现在就把这 {n} 张练一遍。": "They're in the “{0}” bank. They'll join your daily practice a few at a time, within the daily new-card limit. Or practice these {n} now.",
  "现在就练这几张": "Practice these now",
  "刚导入的卡": "Just imported"
+});
+
+/* v1.80.13：录音转文字：正在转写、排队的 */
+Object.assign(I18N_EN, {
+ "这段已经在转写了，转好了会提醒你": "This recording is already being transcribed. You'll get a note when it's done.",
+ "这些文件已经在转写了，转好了会提醒你": "These files are already being transcribed. You'll get a note when they're done.",
+ "开始转写 {n} 个文件（{n} 个已经在转了，没再加）": "Transcribing {n} files ({n} were already in progress, so they weren't added again)",
+ "正在转写和排队的": "Transcribing and waiting",
+ "正在转写：录音约 {0}，已经转了 {1}": "Transcribing: about {0} of audio, running for {1}",
+ "正在转写，已经转了 {0}": "Transcribing, running for {0}",
+ "{n} 分 {n} 秒": "{n} min {n} s",
+ "正在下载识别模型 {n}%": "Downloading the speech model {n}%",
+ "排队中，前面还有 {n} 段": "Waiting, {n} ahead",
+ "排队中，马上开始": "Waiting, starts next",
+ "上次没转完的 {n} 段": "{n} left over from last time",
+ "页面刷新了，或者 app 被关掉了": "The page was refreshed, or the app was closed",
+ "正在转写……转好了会提醒你。": "Transcribing… You'll get a note when it's done.",
+ "排队中，转好了会提醒你。": "Waiting. You'll get a note when it's done.",
+ "彩排": "Rehearsal"
 });
 
 /* 语言登记表：设置里的“界面语言”选项从这里来 */
