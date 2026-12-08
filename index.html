@@ -1234,6 +1234,23 @@ i.lbl{font-style:normal}
 .asr-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--line);margin:0 4px;flex:0 0 auto}
 @media (prefers-reduced-motion: reduce){.asr-spin{animation:none}}
 
+/* v1.80.14：转写的取消、暂停 */
+.asr-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.asr-btns{display:flex;gap:6px;flex:0 0 auto}
+
+/* v1.80.15：认词快练 */
+.rk-run .rk-en{font-size:26px;line-height:1.35;text-align:center;margin:34px 4px 18px;word-break:break-word;color:var(--ink)}
+.rk-bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:0 4px}
+.rk-bar i{display:block;height:100%;width:0;background:var(--c);animation-name:rkbar;animation-timing-function:linear;animation-fill-mode:forwards}
+@keyframes rkbar{from{width:100%}to{width:0}}
+@media (prefers-reduced-motion: reduce){.rk-bar i{animation:none;width:100%;opacity:.35}}
+.rk-hint{text-align:center;margin:12px 0 16px}
+.rk-zh{font-size:21px;text-align:center;margin:4px 4px 6px;color:var(--ink)}
+.rk-note{text-align:center;color:var(--muted);font-size:14px;margin:0 6px}
+.rk-btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.rk-stat{display:flex;flex-wrap:wrap;gap:6px 16px}
+.rk-pre{white-space:pre-wrap;margin:6px 0 0;font-size:13px}
+
 .has-ai-only{display:none!important}
 .has-ai .has-ai-only{display:inline-flex!important}
 code{font-size:12.5px;background:var(--surface2);padding:1px 5px;border-radius:5px;word-break:break-all}
@@ -1254,7 +1271,7 @@ details>summary{cursor:pointer;font-weight:600;color:var(--ink2)}
 <button data-act="tab" data-v="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>我的</span></button>
 </nav>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script>window.__BUILD__={"pwa": true, "version": "1.80.13"};</script>
+<script>window.__BUILD__={"pwa": true, "version": "1.80.15"};</script>
 <script>
 const SCENE_SRC = {"day": "scenes/day.webp", "night": "scenes/night.webp", "garage": "scenes/garage.webp", "factory": "scenes/factory.webp", "forest": "scenes/forest.webp", "forestN": "scenes/forestN.webp", "gday": "scenes/gday.webp", "gnight": "scenes/gnight.webp", "gforest": "scenes/gforest.webp", "gforestN": "scenes/gforestN.webp", "amuse": "scenes/amuse.webp", "amuseN": "scenes/amuseN.webp", "moon": "scenes/moon.webp", "gas": "scenes/gas.webp", "gasN": "scenes/gasN.webp"};
 const SCENE_FRONT = {"day": "", "night": "", "garage": "", "factory": "", "forest": "", "forestN": "", "gday": "scenes/gday_front.webp", "gnight": "scenes/gnight_front.webp", "gforest": "scenes/gforest_front.webp", "gforestN": "scenes/gforestN_front.webp", "amuse": "scenes/amuse_front.webp", "amuseN": "scenes/amuseN_front.webp", "moon": "scenes/moon_front.webp", "gas": "scenes/gas_front.webp", "gasN": "scenes/gasN_front.webp"};
@@ -3105,9 +3122,31 @@ function mergeImports(list){
   }
   return out;
 }
+/* ---------- v1.80.15：认词快练（看英文，限时想出意思，再看答案、自己判断认没认出） ----------
+   依据：主动回想 + 马上看答案 + 隔开复习，记词义最有效（Karpicke 和 Roediger；Nakata 2015：隔开复习一周后的成绩是集中练的两倍）；
+   默想答案也有效，但比说出来略差，所以提示“小声说出来更好”；答对一次就不再出是很多背词 app 的毛病，这里要隔开几次都认得才算掌握。
+   限时练能让练过的词认得更快，但不会自己带动整体阅读速度（Fukkink 等 2005），所以只当测评、阅读的辅助。 */
+const RK_IV = [0, 1, 3, 7, 14, 30];   /* 第几级隔几天再出；0 级 = 没认出，这一轮里再来一次、明天再出 */
+function rkId(en, zh){ let h = 5381; const s = String(en || "").trim().toLowerCase() + "|" + String(zh || "").trim(); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return "k" + h.toString(36); }
+function rkLimitMs(en){ const n = String(en || "").trim().split(/\s+/).filter(Boolean).length; return Math.round(Math.min(10, 3 + Math.max(0, n - 1) * 0.3) * 1000); }   /* 一个词 3 秒，每多一个词加 0.3 秒，最多 10 秒 */
+/* fast：限时内看了答案、认得；slow：时间到了才认出来（认得，但不升级，明天再出）；miss：没认出（回到 0 级，明天再出） */
+function rkGrade(p, res, tn){ p = Object.assign({lv:0, due:0, n:0, ok:0, miss:0, slow:0}, p || {}); p.n++; p.last = tn;
+  if (res === "fast"){ p.ok++; p.lv = Math.min(RK_IV.length - 1, p.lv + 1); p.due = tn + RK_IV[p.lv]; }
+  else if (res === "slow"){ p.ok++; p.slow++; p.lv = Math.max(1, p.lv); p.due = tn + 1; }
+  else { p.miss++; p.lv = 0; p.due = tn + 1; }
+  return p; }
+const rkMastered = p => !!p && p.lv >= 4;   /* 隔开 4 次都在限时内认得（最后一次隔了 7 天以上） */
+/* 这一轮出哪些：先出到期的（级别低的、早到期的在前），再按导入的顺序补新的（每天有上限）；ahead = 没有到期的时候提前复习 */
+function rkPick(items, prog, tn, o){ o = o || {}; const size = o.size || 20, newLeft = Math.max(0, o.newLeft == null ? 20 : o.newLeft), deck = o.deck || "";
+  const ids = Object.keys(items || {}).filter(id => !deck || items[id].deck === deck);
+  if (o.ahead) return ids.filter(id => prog[id]).sort((a, b) => (prog[a].due - prog[b].due) || (prog[a].lv - prog[b].lv)).slice(0, size);
+  const due = ids.filter(id => prog[id] && prog[id].due <= tn).sort((a, b) => (prog[a].lv - prog[b].lv) || (prog[a].due - prog[b].due));
+  const fresh = ids.filter(id => !prog[id]).sort((a, b) => (items[a].ord || 0) - (items[b].ord || 0)).slice(0, newLeft);
+  const pick = due.slice(0, size); for (const id of fresh){ if (pick.length >= size) break; pick.push(id); }
+  return pick; }
 const AI_DECK = "AI 对话", AI_DECK_RE = /^AI\s*对话(?:$|\s*[·・:：\-—–]\s*\S|\s+\S)/i;
 function parseImport(text){
-  const res = {cards:[], answers:[], keys:[], questions:[], follow:[], alts:[], plan:[], errStats:[], articles:[], slang:[], growGoals:[], growActs:[], growSkills:[], apps:[], qtags:[], checks:[], real:[], explains:[], zhs:[], debriefs:[], jds:[], skills:[], meta:{date:"", who:[], replace:[]}, bad:[]};
+  const res = {rk:[], cards:[], answers:[], keys:[], questions:[], follow:[], alts:[], plan:[], errStats:[], articles:[], slang:[], growGoals:[], growActs:[], growSkills:[], apps:[], qtags:[], checks:[], real:[], explains:[], zhs:[], debriefs:[], jds:[], skills:[], meta:{date:"", who:[], replace:[]}, bad:[]};
   const ROLE = {"开场":"first","核心":"core","初筛":"screen","提问":"ask","基本":"core","行为":"core","电话":"screen","技术":"tech","概念":"concept","first":"first","core":"core","screen":"screen","ask":"ask","tech":"tech","concept":"concept"};
   let deck = "我的卡片", curDeb = null;
   /* v1.74.0：JD 原文块。“JD | 公司 | 职位 | 链接（可选）”开头，到“JD 结束”那一行为止；中间的行原样当 JD 原文，不当导入行解析（行号照旧，方便报错） */
@@ -3136,6 +3175,7 @@ function parseImport(text){
     else if (kind==="俚语" && p[1] && p[2]){ res.slang.push({en:p[1].trim(), zh:p[2].trim(), tone:(p[3]||"").trim(), lvl:(p[4]||"俚语").trim(), use:(p[5]||"听懂就行").trim(), note:(p[6]||"").trim(), term:(p[1].match(/[“"]([^”"]+)[”"]/) || [])[1] || ""}); }
     else if ((kind==="词"||kind==="W") && p[1] && p[2] && p[3]){ const a = splitAlts(p[3]); res.cards.push({t:"w", word:p[1].trim(), mean:p[2].trim(), en:a[0], alt:a.slice(1), zh:(p[4]||"").trim(), tag:"vocab", note:p[5]||"", deck}); }
     else if ((kind==="改"||kind==="F") && p[1] && p[2]){ const a = splitAlts(p[2]); res.cards.push({t:"f", wrong:p[1], en:a[0], alt:a.slice(1), tag:tagKey(p[3]), note:p[4]||"", deck}); }
+    else if ((kind==="认"||kind==="RK") && (p[1]||"").trim() && (p[2]||"").trim()){ res.rk.push({en:p[1].trim().slice(0, 300), zh:p[2].trim().slice(0, 300), note:(p[3]||"").trim().slice(0, 300), deck}); }   /* v1.80.15：认词快练：认 | 英文 | 中文意思 | 备注 */
     else if ((kind==="听"||kind==="L") && p[1] && p[2]){ res.cards.push({t:"l", grp:"cs", en:p[1], zh:p[2], tag:"listen", deck}); }
     else if ((kind==="问"||kind==="Q") && p[1] && p[2]){
       const id = p[1].toUpperCase().replace(/[^A-Z0-9_-]/g, "");
@@ -3551,7 +3591,7 @@ function battlePickOrder(entries){
 }
 
 const CORE = {wordDiff, nearMiss, soundSim, sndKey, battlePlan, battleFirst, battleSpecial, battleTicks, battleBeats, battleRef, battleOutcome, battlePickOrder, BAT_DMG,TAGS,TYPE_LABEL,TENSE_NOTE,tagKey,dstr,dnum,nstr,splitAlts,shuffle,hash,buildCatalog,INTERVALS,MASTERED_BOX,srsRate,
-  tokens,lcsOps,compareSaid,meaningCheck,roleSwap,roleSwapAll,AI_DECK,AI_DECK_RE,speechFlags,hasWord,wordsMatch,speakEN,thoughtGroups,pronTip,splitSentences,chunkLex,findChunks,sayVariants,chunkSentence,hintNotes,acrFixHints,classifySub,gramPair,pairGaps,sentenceFlags,WHY,mixWhy,mixFam,MIX_WHY,MIX_RULE_FAM,pastOf,regPast,lev,parseImport,checkWriting,checkPast,dayDone,computeStreak,tagAgg,
+  tokens,lcsOps,compareSaid,meaningCheck,roleSwap,roleSwapAll,AI_DECK,AI_DECK_RE,RK_IV,rkId,rkLimitMs,rkGrade,rkMastered,rkPick,speechFlags,hasWord,wordsMatch,speakEN,thoughtGroups,pronTip,splitSentences,chunkLex,findChunks,sayVariants,chunkSentence,hintNotes,acrFixHints,classifySub,gramPair,pairGaps,sentenceFlags,WHY,mixWhy,mixFam,MIX_WHY,MIX_RULE_FAM,pastOf,regPast,lev,parseImport,checkWriting,checkPast,dayDone,computeStreak,tagAgg,
   buildSession,diversify,interleave,pickQuestions,IRR,SESSION_CFG,jobTrackKey,jobStatusKey,jobDateKey,jobRealDate,fillerCount,mergeImports,jobGuessTrack,jobGuessCh,jobRoundKey,jobResultKey};
 
 
@@ -3654,7 +3694,7 @@ const KEY = "tuokou.v1", LKEY = "tuokou.local";
 const DEF = () => ({v:1, createdAt:Date.now(), updatedAt:0, asrDocs:[], interviews:[], battle:{}, asrQ:[], game:{},
   settings:{goal:"std", profile:"", battle:true, srEngine:"device", interviewDate:"", newPerDay:12, inputMode:"auto", autoCheck:"smart", vibrate:true, sound:true, lights:true, autoSpeak:true,
     theme:"auto", cheat:true, callQs:3, onboarded:false, planWhen:"", deck:"all", callDeck:"core", dayStart:4, startPage:"grow"},
-  cards:{}, best:{}, custom:[], customQ:[], deckMeta:{}, dlgDone:{}, myAlts:{}, pending:[], hist:{}, misWords:{}, followAns:{}, refAns:{}, plan:[], ivDue:{}, soloIssues:{}, soloRate:{}, wantWords:[], myWords:[], mixStats:{}, pronMiss:{}, answers:{}, days:{}, tags:{}, newToday:{d:"",n:0}, journal:[], calls:[], grow:{}, job:{}, qmeta:{}, ivMet:{}});
+  cards:{}, best:{}, custom:[], customQ:[], deckMeta:{}, dlgDone:{}, myAlts:{}, pending:[], hist:{}, misWords:{}, followAns:{}, refAns:{}, plan:[], ivDue:{}, soloIssues:{}, soloRate:{}, wantWords:[], myWords:[], mixStats:{}, pronMiss:{}, answers:{}, days:{}, tags:{}, newToday:{d:"",n:0}, rk:{items:{}, prog:{}, day:{d:"", n:0, extra:0}, seq:0}, journal:[], calls:[], grow:{}, job:{}, qmeta:{}, ivMet:{}});
 const LDEF = () => ({enVoice:"", zhVoice:"", rate:0.95, thinkSec:4, device:{}, wDraft:"", jDraft:"", voiceMix:true, accentMix:false, hfSeen:{}, ttsCN:false, slashes:false, quiet:false, quietSound:false, resume:null, rdMode:"line", rdSlow:false, rdHide:false});
 function mergeInto(d, o){
   for (const k of Object.keys(o||{})){
@@ -4101,6 +4141,16 @@ const ASR = {
   kinds:{},
   keyOf(job){ const m = job.meta || {}; if (job.kind === "file") return m.sig ? "file|" + m.sig : ""; return job.kind + "|" + JSON.stringify(m); },
   hasKey(key){ return [this.cur].concat(this.q).some(j => j && j.key === key); },
+  /* v1.80.14：取消、暂停（录音转文字页面上的按钮）。Whisper 不能从中间接着转：停掉正在转的那段，要把识别线程关掉，下次这段从头转 */
+  stopCur(){ const j = this.cur; if (!j) return null; this.cur = null; this.status = ""; this.dl = {}; try { if (this.w) this.w.terminate(); } catch (e) {} this.w = null; this.loadedId = null; return j; },
+  drop(j){ if (!j || !j.kind || !this.kinds[j.kind]) return; this.forget(j.id); try { const k = this.kinds[j.kind]; if (k.cancel) k.cancel(j.meta || {}); } catch (e) {} },
+  cancel(id){ const i = this.q.findIndex(j => j.id === id);
+    if (i >= 0){ this.drop(this.q.splice(i, 1)[0]); this.paint(); return true; }
+    if (this.cur && this.cur.id === id && this.cur.kind !== "load" && !this.cur.quiet){ this.drop(this.stopCur()); this.paint(); this.next(); return true; }
+    const m = (S.asrQ || []).find(x => x.id === id); if (m){ this.forget(id); try { const k = this.kinds[m.kind]; if (k && k.cancel) k.cancel(m.meta || {}); } catch (e) {} return true; }
+    return false; },
+  pauseCur(){ const j = this.cur; if (!j || j.kind === "load" || j.quiet) return false; this.stopCur(); j._told = false; this.q.unshift(j); this.paused = true; this.paint(); this.next(); return true; },
+  setPaused(b){ this.paused = !!b; this.paint(); if (!b) this.next(); },
   forget(id){ S.asrQ = (S.asrQ || []).filter(x => x.id !== id); save(); IDB.del("asrq:" + id); },
   /* 上次没转完的（刷新了、关掉了），接着转 */
   async resume(){
@@ -4117,7 +4167,9 @@ const ASR = {
   warm(){ if (!this.supported() || this.loadedId === (ASR_MODELS[L.asrModel] || ASR_MODELS.base).id || this.q.some(j => j.kind === "load") || (this.cur && this.cur.kind === "load")) return; this.enqueue({kind:"load", model:L.asrModel || "base", label:"识别模型", keep:true, quiet:true}); },
   async next(){
     if (this.cur) return; if (!this.q.length){ this.paint(); this.unlock(); return; }
-    this.cur = this.q.shift(); this.curT = Date.now(); this.lock();
+    /* v1.80.14：暂停了：练习里的识别（quiet）照常，后台的录音先不往下转 */
+    let qi = 0; if (this.paused){ qi = this.q.findIndex(j => j.quiet); if (qi < 0){ this.paint(); this.unlock(); return; } }
+    this.ensure(); this.cur = this.q.splice(qi, 1)[0]; this.curT = Date.now(); this.lock();
     if (this.cur.kind === "load"){ this.status = ""; this.paint(); this.w.postMessage({type:"load", id:this.cur.id, cfg:{id:(ASR_MODELS[this.cur.model] || ASR_MODELS.large).id, gpu:!!L.asrGpu}}); return; }
     this.status = "准备音频……"; this.paint();
     try { const audio = await this.decode(this.cur.blob); this.status = ""; if (this.cur) this.cur.durS = audio.length / 16000; this.paint();   /* v1.80.13：录音多长，录音转文字页面上显示 */
@@ -4611,6 +4663,96 @@ function wordStats(list){
   const learned = ws.filter(c => S.cards[c.id]); const due = learned.filter(c => S.cards[c.id].due <= tn);
   return {total:ws.length, learned:learned.length, due:due.length};
 }
+/* ---------- v1.80.15：认词快练（英语页“学”里，紧挨着“单词”） ----------
+   和别的练习分开存（S.rk），不进练习卡、游戏、统计：只练“看到英文认得出意思、认得快”。规则在 core.js（rkGrade、rkPick） */
+const RK_NEW = 20;
+function rkData(){ S.rk = S.rk || {}; for (const [k, v] of [["items", {}], ["prog", {}], ["day", {d:"", n:0, extra:0}], ["seq", 0]]) if (S.rk[k] == null) S.rk[k] = v; if (S.rk.day.d !== today()) S.rk.day = {d:today(), n:0, extra:0}; return S.rk; }
+function rkNewLeft(){ const R = rkData(); return Math.max(0, RK_NEW + (R.day.extra || 0) - (R.day.n || 0)); }
+function rkDecks(){ const R = rkData(), by = {}; for (const [id, it] of Object.entries(R.items)){ const d = it.deck || "我的认词"; (by[d] = by[d] || {name:d, n:0, mastered:0}).n++; if (K.rkMastered(R.prog[id])) by[d].mastered++; } return Object.values(by); }
+function rkStats(deck){ const R = rkData(), tn = dnum(today()); let total = 0, due = 0, fresh = 0, mastered = 0;
+  for (const [id, it] of Object.entries(R.items)){ if (deck && (it.deck || "我的认词") !== deck) continue; total++; const p = R.prog[id]; if (!p) fresh++; else { if (p.due <= tn) due++; if (K.rkMastered(p)) mastered++; } }
+  return {total, due, fresh, mastered}; }
+function rkTile(){ const st = rkStats("");
+  return `<button class="mod" data-act="nav" data-v="rk">${ICON.bolt}<b>认词快练</b><span>${!st.total ? "看英文，几秒内想出意思" : st.due ? `该复习 ${st.due} 个` : st.fresh && rkNewLeft() ? `今天还能学 ${Math.min(st.fresh, rkNewLeft())} 个新的` : `已掌握 ${st.mastered} / ${st.total}`}</span></button>`; }
+function rkCurDeck(){ const ds = rkDecks(); return L.rkDeck && ds.some(d => d.name === L.rkDeck) ? L.rkDeck : ""; }
+VIEWS.rk = { tab:"home",
+  render(){
+    const R = rkData(), tn = dnum(today()), decks = rkDecks(), cur = rkCurDeck(), st = rkStats(cur), size = L.rkSize || 20, nl = rkNewLeft();
+    const how = `<p class="small muted" style="margin-top:14px">导入格式：认 | 英文 | 中文意思 | 备注（可选）。上面加一行“题库 | 名字”可以分组，同一个名字再导一次会更新，练习记录保留。</p>`;
+    if (!st.total && !decks.length) return `<div class="wrap">${backBtn()}<h2>认词快练</h2>
+      <p class="muted small" style="margin:4px 0 10px">看到英文，在倒计时结束前想出中文意思，再看答案。适合要“认得、读得快”的词和说法，比如测评题里的、阅读里的。</p>
+      <div class="panel small">还没有内容。在导入页贴这样的几行：<pre class="en rk-pre">题库 | 测评用词\n认 | concise | 简洁的 | 反义：verbose\n认 | Which of the following must be true? | 下列哪一项一定为真？</pre><button class="btn sm primary" data-act="imp-open" style="margin-top:8px">去导入</button></div>${how}</div>`;
+    const chips = [["", `全部（${rkStats("").total}）`]].concat(decks.map(d => [d.name, `${d.name}（${d.n}）`])).map(([k, l]) => `<button class="chip${cur === k ? " on" : ""}" data-act="rk-deck" data-v="${esc(k)}" aria-pressed="${cur === k}">${esc(l)}</button>`).join("");
+    const n = K.rkPick(R.items, R.prog, tn, {size, newLeft:nl, deck:cur}).length;
+    const none = st.fresh && !nl ? `<p class="panel small">今天的 ${RK_NEW + (R.day.extra || 0)} 个新词学完了，该复习的也练完了。</p><button class="btn block" data-act="rk-more">今天再多学 20 个新的</button>`
+      : `<p class="panel small">该复习的都练完了${st.fresh ? "" : "，新的也学完了"}。明天再来，或者提前复习一轮。</p>${st.total - st.fresh ? `<button class="btn block" data-act="rk-ahead">提前复习 ${Math.min(size, st.total - st.fresh)} 个</button>` : ""}`;
+    return `<div class="wrap">${backBtn()}<h2>认词快练</h2>
+      <p class="muted small" style="margin:4px 0 10px">看到英文，在倒计时结束前想出意思（小声说出来更好），再看答案，照实选“认得”或“没认出”。没认出的这一轮会再出一次；认得的隔 1、3、7、14、30 天再出，要隔开几次都认得才算掌握。</p>
+      ${decks.length > 1 ? `<div class="chips" style="margin-bottom:10px">${chips}</div>` : ""}
+      <div class="panel small rk-stat"><span>该复习 <b>${st.due}</b></span><span>新的 <b>${st.fresh}</b>（今天还能学 ${nl}）</span><span>已掌握 <b>${st.mastered}</b> / ${st.total}</span></div>
+      <div class="seg" role="group" aria-label="每轮几个" style="margin:12px 0">${[10, 20, 30].map(k => `<button class="${size === k ? "on" : ""}" data-act="rk-size" data-v="${k}" aria-pressed="${size === k}">${k} 个一轮</button>`).join("")}</div>
+      ${n ? `<button class="btn primary block big" data-act="rk-go">开始（${n} 个）</button>` : none}
+      ${decks.length ? `<div class="sec-title">题库</div><div class="list">${decks.map(d => `<div class="li"><div class="grow"><b>${esc(d.name)}</b><span>${d.n} 个，已掌握 ${d.mastered}</span></div><button class="btn sm ghost" data-act="rk-del" data-v="${esc(d.name)}">删除</button></div>`).join("")}</div>` : ""}
+      ${how}</div>`;
+  }
+};
+ACT["rk-deck"] = el => { L.rkDeck = el.dataset.v || ""; saveLocal(); UI.render(); };
+ACT["rk-size"] = el => { L.rkSize = +el.dataset.v || 20; saveLocal(); UI.render(); };
+ACT["rk-more"] = () => { const R = rkData(); R.day.extra = (R.day.extra || 0) + 20; save(); UI.render(); };
+ACT["rk-del"] = async el => { const d = el.dataset.v, R = rkData(), ids = Object.keys(R.items).filter(id => (R.items[id].deck || "我的认词") === d);
+  if (!await sheet(`删除“${d}”？`, `里面的 ${ids.length} 个和它们的练习记录都会删掉。`, "删除", true)) return;
+  for (const id of ids){ delete R.items[id]; delete R.prog[id]; } if (L.rkDeck === d){ L.rkDeck = ""; saveLocal(); } save(); toast("删掉了"); UI.render(); };
+/* 一轮：RKS = {ids, i, phase:"ask"/"show", t0, limit, late, ms, again:Set, res:[]} */
+let RKS = null;
+function rkStart(ahead){ const R = rkData(), tn = dnum(today()), ids = K.rkPick(R.items, R.prog, tn, {size:L.rkSize || 20, newLeft:rkNewLeft(), deck:rkCurDeck(), ahead:!!ahead});
+  if (!ids.length){ toast("现在没有要练的"); return; }
+  RKS = {ids, i:0, phase:"ask", again:new Set(), res:[], t0:0, limit:0, late:false, ms:0}; UI.nav("rkrun"); }
+ACT["rk-go"] = () => rkStart(false);
+ACT["rk-ahead"] = () => rkStart(true);
+function rkClear(){ if (RKS && RKS.timer){ clearTimeout(RKS.timer); RKS.timer = 0; } }
+function rkArm(){ rkClear(); if (!RKS || RKS.phase !== "ask") return; const it = rkData().items[RKS.ids[RKS.i]]; if (!it) return;
+  RKS.limit = K.rkLimitMs(it.en); RKS.t0 = Date.now(); RKS.late = false; RKS.timer = setTimeout(() => rkShow(true), RKS.limit); }
+function rkShow(late){ if (!RKS || RKS.phase !== "ask") return; rkClear(); RKS.phase = "show"; RKS.late = !!late; RKS.ms = Date.now() - RKS.t0; UI.render(); }
+function rkGradeNow(kind){ if (!RKS || RKS.phase !== "show") return; const R = rkData(), id = RKS.ids[RKS.i], tn = dnum(today()), was = R.prog[id];
+  const res = kind === "miss" ? "miss" : RKS.late ? "slow" : "fast";
+  R.prog[id] = K.rkGrade(was, res, tn); if (!was) R.day.n = (R.day.n || 0) + 1;
+  RKS.res.push({id, res, ms:RKS.ms});
+  if (res === "miss" && !RKS.again.has(id)){ RKS.again.add(id); RKS.ids.splice(Math.min(RKS.ids.length, RKS.i + 5), 0, id); }   /* 隔几个再出一次（只再出一次） */
+  save(); RKS.i++; RKS.phase = RKS.i < RKS.ids.length ? "ask" : "end"; UI.render(); }
+ACT["rk-show"] = () => rkShow(false);
+ACT["rk-ok"] = () => rkGradeNow("ok");
+ACT["rk-miss"] = () => rkGradeNow("miss");
+ACT["rk-again"] = () => { if (!RKS) return; const miss = [...new Set(RKS.res.filter(x => x.res === "miss").map(x => x.id))]; if (!miss.length) return; RKS = {ids:miss, i:0, phase:"ask", again:new Set(miss), res:[], t0:0, limit:0, late:false, ms:0}; UI.render(); };
+VIEWS.rkrun = { tab:"home",
+  render(){
+    if (!RKS) return `<div class="wrap">${backBtn()}<p class="muted">这一轮结束了。</p></div>`;
+    const R = rkData();
+    if (RKS.phase === "end"){ const first = new Map(); for (const x of RKS.res) if (!first.has(x.id)) first.set(x.id, x);
+      const xs = [...first.values()], ok = xs.filter(x => x.res !== "miss").length, slow = xs.filter(x => x.res === "slow").length, miss = xs.length - ok;
+      const avg = xs.length ? (xs.reduce((a, x) => a + x.ms, 0) / xs.length / 1000).toFixed(1) : "0";
+      const missed = [...new Set(RKS.res.filter(x => x.res === "miss").map(x => x.id))];
+      return `<div class="wrap">${backBtn()}<h2>这一轮练完了</h2>
+        <div class="panel rk-stat"><span>认得 <b>${ok}</b>${slow ? `（其中慢了 ${slow} 个）` : ""}</span><span>没认出 <b>${miss}</b></span><span>平均 ${avg} 秒</span></div>
+        ${missed.length ? `<div class="sec-title">没认出的（明天还会出）</div><div class="list">${missed.map(id => { const it = R.items[id] || {}; return `<div class="li"><div class="grow"><b class="en">${esc(it.en || "")}</b><span data-noi18n>${esc(it.zh || "")}</span></div></div>`; }).join("")}</div>
+          <button class="btn block" style="margin-top:12px" data-act="rk-again">把没认出的再过一遍</button>` : ""}
+        <div class="row-gap" style="margin-top:12px"><button class="btn primary" data-act="rk-go">再来一轮</button><button class="btn" data-act="back">返回</button></div></div>`; }
+    const id = RKS.ids[RKS.i], it = R.items[id] || {en:"", zh:""}, n = RKS.ids.length;
+    const head = `<div class="row-gap" style="justify-content:space-between;align-items:center">${backBtn()}<span class="small muted">${RKS.i + 1} / ${n}</span></div>`;
+    if (RKS.phase === "ask") return `<div class="wrap rk-run">${head}
+      <div class="rk-en en" data-noi18n>${esc(it.en)}</div>
+      <div class="rk-bar" aria-hidden="true"><i style="animation-duration:${K.rkLimitMs(it.en)}ms"></i></div>
+      <p class="small muted rk-hint">想出意思（小声说出来更好），再点看答案</p>
+      <button class="btn primary block big" data-act="rk-show">看答案</button></div>`;
+    const secs = (RKS.ms / 1000).toFixed(1), lim = (RKS.limit / 1000).toFixed(0);
+    return `<div class="wrap rk-run">${head}
+      <div class="rk-en en" data-noi18n>${esc(it.en)}</div>
+      <div class="rk-zh" data-noi18n>${esc(it.zh)}</div>${it.note ? `<div class="rk-note" data-noi18n>${esc(it.note)}</div>` : ""}
+      <p class="small muted rk-hint">${RKS.late ? `时间到（限时 ${lim} 秒）：认出来了也算慢，明天再出` : `用了 ${secs} 秒（限时 ${lim} 秒）`}</p>
+      <div class="rk-btns"><button class="btn big" data-act="rk-miss">没认出</button><button class="btn primary big" data-act="rk-ok">${RKS.late ? "认得（但慢了）" : "认得"}</button></div></div>`;
+  },
+  mount(){ if (RKS && RKS.phase === "ask") rkArm(); },
+  leave(){ rkClear(); }
+};
 function wordsTile(){
   const w = wordStats(); if (!w.total) return "";
   return `<button class="mod" data-act="words-go">${ICON.bolt}<b>单词</b><span>${w.learned ? `已学 ${w.learned} 个，该复习 ${w.due} 个` : `${w.total} 个，每次学 2–3 个`}</span></button>`;
@@ -4695,7 +4837,7 @@ VIEWS.home = {
       </div>
       <div class="sec-title">学</div>
       <div class="mods">
-        ${mod("chunks","chat","常用语块","聊天、写邮件现成的说法")}${mod("pron","ear","发音","听辨、第一印象、重音")}${mod("read","book","阅读","边听边读，挑有用的词和短语")}${wordsTile()}${mod("tips","chat","说话技巧","重音、语调、断句、连读")}${mod("grammar","pen","语法要点","时态、-s、-ed、语序")}${mod("mix","pen","易混词","affect / effect 这种")}
+        ${mod("chunks","chat","常用语块","聊天、写邮件现成的说法")}${mod("pron","ear","发音","听辨、第一印象、重音")}${mod("read","book","阅读","边听边读，挑有用的词和短语")}${wordsTile()}${rkTile()}${mod("tips","chat","说话技巧","重音、语调、断句、连读")}${mod("grammar","pen","语法要点","时态、-s、-ed、语序")}${mod("mix","pen","易混词","affect / effect 这种")}
       </div>
       <p class="small muted" style="margin:12px 2px 0">有 AI 给的导入码？<button class="linkbtn small" data-act="imp-open">导入新内容</button></p>
       <p class="tip">${esc(tipOfDay())}</p>
@@ -6268,6 +6410,7 @@ function asrKeep(label, text, kind){
 function asrRefresh(name){ const t = UI.top(); if (t && t.name === name) UI.render(); }
 ASR.kinds = {
   file: {
+    cancel(m){ S.asrDocs = (S.asrDocs || []).filter(y => y.id !== m.doc); save(); asrRefresh("asr"); },   /* v1.80.14：排队时取消了：去掉占位的那一条 */
     done(m, text){ const x = (S.asrDocs || []).find(y => y.id === m.doc); if (x){ x.status = "done"; x.text = text; } save(); asrRefresh("asr"); },
     fail(m, msg){ const x = (S.asrDocs || []).find(y => y.id === m.doc); if (x){ x.status = "error"; x.err = msg; } save(); asrRefresh("asr"); toast("没转成：" + (x ? x.name : "") + "（" + msg + "）", 6000); },
     go: () => ["asr", {}]
@@ -7201,7 +7344,7 @@ VIEWS.import = {
 /* 每一份的内容一句话说清楚 */
 function impSum(r){ const parts = [], c = k => (r[k] || []).length;
   const words = r.cards.filter(x => x.t === "w").length, know = r.questions.filter(q => /^知识/.test(q.deck || "")).length;
-  if (r.cards.length) parts.push(`卡片 ${r.cards.length}${words ? `（单词 ${words}）` : ""}`); if (r.questions.length) parts.push(`题目 ${r.questions.length}${know ? `（知识卡 ${know}）` : ""}`);
+  if (r.cards.length) parts.push(`卡片 ${r.cards.length}${words ? `（单词 ${words}）` : ""}`); if ((r.rk || []).length) parts.push(`认词 ${r.rk.length}`); if (r.questions.length) parts.push(`题目 ${r.questions.length}${know ? `（知识卡 ${know}）` : ""}`);
   for (const [k, l] of [["apps", "投递"], ["debriefs", "真实面试复盘"], ["explains", "讲解"], ["zhs", "中文意思"], ["checks", "待确认"], ["real", "真题"], ["plan", "计划"], ["articles", "文章"], ["slang", "俚语"]]) if (c(k)) parts.push(`${l} ${c(k)}`);
   return parts.join("，") || "没读到能导入的内容"; }
 ACT["imp-preview"] = () => {
@@ -7221,14 +7364,14 @@ ACT["imp-preview"] = () => {
   for (const k of ["qtags", "checks", "real", "explains", "zhs"]) r[k] = (r[k] || []).filter(a => { if (known.has(a.qid)) return true; r.bad.push({qtags:"标签", checks:"待确认", real:"真题", explains:"讲解", zhs:"译"}[k] + " " + a.qid); return false; });
   IMP = r;
   const by = t => r.cards.filter(c => c.t === t).length; const dup = r.cards.filter(c => S.custom.some(x => x.id === c.id)).length;
-  const decks = Array.from(new Set(r.cards.map(c => c.deck).concat(r.questions.map(q => q.deck))));
-  const n = r.cards.length + r.answers.length + r.keys.length + r.questions.length + r.alts.length + r.plan.length + (r.articles || []).length + (r.slang || []).length + (r.growGoals || []).length + (r.growActs || []).length + (r.growSkills || []).length + (r.apps || []).length + (r.qtags || []).length + (r.checks || []).length + (r.real || []).length + (r.explains || []).length + (r.zhs || []).length + (r.jds || []).length + (r.skills || []).length + (r.debriefs || []).length;
+  const decks = Array.from(new Set(r.cards.map(c => c.deck).concat(r.questions.map(q => q.deck), (r.rk || []).map(x => x.deck))));
+  const n = (r.rk || []).length + r.cards.length + r.answers.length + r.keys.length + r.questions.length + r.alts.length + r.plan.length +   /* v1.80.15：认词也算能导入的内容 */ (r.articles || []).length + (r.slang || []).length + (r.growGoals || []).length + (r.growActs || []).length + (r.growSkills || []).length + (r.apps || []).length + (r.qtags || []).length + (r.checks || []).length + (r.real || []).length + (r.explains || []).length + (r.zhs || []).length + (r.jds || []).length + (r.skills || []).length + (r.debriefs || []).length;
   const appNew = (r.apps || []).filter(a => !jobFindApp(a) && !jobFindAppLoose(a)).length;
   const who = r.meta.who[0];
   const badTxt = r.bad.every(b => typeof b === "number") ? `第 ${r.bad.join("、")} 行` : r.bad.map(b => typeof b === "number" ? `第 ${b} 行` : b).join("、");
   $("#impOut").innerHTML = `<div class="panel" style="margin-top:12px"><h3>读到了</h3><ul class="issues">
     ${srcSum}${decks.length ? `<li>题库：${decks.map(esc).join("，")}</li>` : ""}
-    <li>卡片 ${r.cards.length} 张（反射卡 ${by("r")}，找错 ${by("f")}，听力 ${by("l")}）${dup ? `，其中 ${dup} 张已经有了，会更新` : ""}</li>
+    ${r.cards.length || !(r.rk || []).length ? `<li>卡片 ${r.cards.length} 张（反射卡 ${by("r")}，找错 ${by("f")}，听力 ${by("l")}）${dup ? `，其中 ${dup} 张已经有了，会更新` : ""}</li>` : ""}${(r.rk || []).length ? `<li>认词 ${r.rk.length} 条（英语页 → 学 → 认词快练）</li>` : ""}
     ${r.questions.length ? `<li>面试题 ${r.questions.length} 道，追问 ${r.follow.length} 个</li>` : ""}${r.plan.length ? `<li>计划 ${r.plan.length} 项${r.planReplace ? "（会替换所有没做完的计划）" : r.planReplaceGrow ? "（会替换没做完的求职、生活计划，英语的不动）" : ""}</li>` : ""}${(r.growGoals || []).length ? `<li>成长目标 ${r.growGoals.length} 项</li>` : ""}${(r.growActs || []).length ? `<li>记一笔的选项 ${r.growActs.length} 项</li>` : ""}${(r.growSkills || []).length ? `<li>技能 ${r.growSkills.length} 个</li>` : ""}${r.alts.length ? `<li>确认算对的说法 ${r.alts.length} 条</li>` : ""}
     <li>面试回答 ${r.answers.length} 条，要点 ${r.keys.length} 条</li>${(r.apps || []).length ? `<li>投递 ${r.apps.length} 份（新的 ${appNew}，已有的会更新）</li>` : ""}${(r.qtags || []).length ? `<li>题目标签 ${r.qtags.length} 条（优先级、方向）</li>` : ""}${(r.checks || []).length ? `<li>待确认 ${r.checks.length} 条（确认前，相关的题不算达标）</li>` : ""}${(r.real || []).length ? `<li>真题 ${r.real.length} 道</li>` : ""}${(r.explains || []).length ? `<li>讲解 ${r.explains.length} 条（知识卡翻过来能看到）</li>` : ""}${(r.zhs || []).length ? `<li>中文意思 ${r.zhs.length} 条（看不懂英文回答时可以对照）</li>` : ""}${(r.jds || []).length ? `<li>JD 原文 ${r.jds.length} 份（对上投递 ${r.jds.filter(x => jobMatchApp(x.co, x.role)).length} 份；对不上的会跳过）</li>` : ""}${(r.skills || []).length ? `<li>技能证据 ${r.skills.length} 项（JD 高频要求里用）</li>` : ""}${(r.debriefs || []).length ? `<li>真实面试复盘 ${r.debriefs.length} 场（被问到的题 ${r.debriefs.reduce((n, d) => n + d.qs.length, 0)} 道）</li>` : ""}${(r.errStats || []).length ? `<li>错误统计 ${r.errStats.length} 类（记进错误档案）</li>` : ""}${(r.articles || []).length ? `<li>文章 ${r.articles.length} 篇（在“阅读”里）</li>` : ""}${(r.slang || []).length ? `<li>俚语 ${r.slang.length} 句（在“听懂俚语”里）</li>` : ""}${r.cards.some(c => c.t === "w") ? `<li>其中单词 ${r.cards.filter(c => c.t === "w").length} 个</li>` : ""}${(r.meta.replace || []).length ? `<li>会替换旧版：${esc(r.meta.replace.join("、"))}（新版里没有的旧卡片会删掉；没改过的句子，练习记录保留）</li>` : ""}
     ${r.meta.date ? `<li>面试日期：${esc(r.meta.date)}</li>` : ""}${who ? `<li>面试官：${esc(who.name)}${who.company ? "，" + esc(who.company) : ""}</li>` : ""}
@@ -7237,6 +7380,12 @@ ACT["imp-preview"] = () => {
 };
 ACT["imp-apply"] = () => {
   const r = IMP; if (!r) return;
+  /* v1.80.15：认词快练的条目（认 | 英文 | 中文 | 备注）：同一个英文 + 意思算同一条，再导入只更新备注和题库，练习记录保留；“题库 | 名字 | 替换”会删掉这个题库里新版没有的 */
+  if ((r.rk || []).length || (r.meta.replace || []).length){ const RD = rkData();
+    for (const d of (r.meta.replace || [])){ const keep = new Set((r.rk || []).filter(x => x.deck === d).map(x => K.rkId(x.en, x.zh)));
+      if (!(r.rk || []).some(x => x.deck === d)) continue;
+      for (const id of Object.keys(RD.items)) if (RD.items[id].deck === d && !keep.has(id)){ delete RD.items[id]; delete RD.prog[id]; } }
+    for (const x of (r.rk || [])){ const id = K.rkId(x.en, x.zh), old = RD.items[id]; RD.items[id] = {en:x.en, zh:x.zh, note:x.note || "", deck:x.deck || "我的认词", ord: old ? old.ord : ++RD.seq}; } }
   for (const d of (r.meta.replace || [])){
     const keepC = new Set(r.cards.filter(c => c.deck === d).map(c => c.id)), keepQ = new Set(r.questions.filter(q => q.deck === d).map(q => q.id));
     for (const c of S.custom) if (c.deck === d && !keepC.has(c.id)){ delete S.cards[c.id]; delete S.best[c.id]; }
@@ -7283,6 +7432,7 @@ ACT["imp-apply"] = () => {
      可新卡每天有上限，学满了再去选这个题库，练习里一张也挑不出来（“这一类现在没有要练的题”） */
   const nc = r.cards.length, cids = r.cards.map(c => c.id).filter(id => CAT.byId[id] && !S.cards[id]);
   if (!jobish && nc && nc <= 30 && cids.length && r.cards.every(c => c.deck === K.AI_DECK || c.deck === ASR_DECK)){ UI.back();   /* 只在 AI 练习导回来的卡（题库“AI 对话”）时问：别的导入照旧只提示一句 */ setTimeout(async () => { if (await sheet(`导入好了：${nc} 张卡`, `都放在“${dk === "core" ? "通用" : dk === "daily" ? "日常生活" : dk}”题库里，以后会按每天的新卡额度慢慢排进日常练习。也可以现在就把这 ${cids.length} 张练一遍。`, "现在就练这几张")) startCardsNow(cids, "刚导入的卡"); }, 350); return; }
+  if ((r.rk || []).length && !r.cards.length && !r.questions.length){ toast(`导入好了：认词 ${r.rk.length} 条。在英语页 → 学 → 认词快练`); UI.back(); return; }
   toast(`导入好了：卡片 ${r.cards.length}，题目 ${r.questions.length}${(r.apps || []).length ? `，投递 ${r.apps.length}` : ""}` + (jobish ? "。在求职页能看到" : dk ? `。英语页可以选“${dk}”单独练` : "")); UI.back();
 };
 VIEWS.custom = {
@@ -7788,17 +7938,28 @@ function asrRunHTML(){
   const rows = [];
   if (cur){ const pct = ASR.dlPct(), dl = pct >= 0 && pct < 100, el = ASR.curT ? (Date.now() - ASR.curT) / 1000 : 0;
     const what = cur.kind === "load" || dl ? (dl ? `正在下载识别模型 ${pct}%` : "正在准备识别模型") : ASR.status ? ASR.status : cur.durS ? `正在转写：录音约 ${asrFmtDur(cur.durS)}，已经转了 ${asrFmtDur(el)}` : `正在转写，已经转了 ${asrFmtDur(el)}`;
-    rows.push(`<div class="asr-job"><span class="asr-spin" aria-hidden="true"></span><div class="grow"><b>${esc(cur.kind === "load" ? "识别模型" : cur.label || "录音")}</b><span>${esc(what)}</span></div></div>`); }
-  q.forEach((j, i) => { const ahead = i + (cur ? 1 : 0); rows.push(`<div class="asr-job"><span class="asr-dot" aria-hidden="true"></span><div class="grow"><b>${esc(j.label || "录音")}</b><span>${ahead ? `排队中，前面还有 ${ahead} 段` : "排队中，马上开始"}</span></div></div>`); });
-  if (left.length) rows.push(`<div class="asr-job"><span class="asr-dot" aria-hidden="true"></span><div class="grow"><b>上次没转完的 ${left.length} 段</b><span>页面刷新了，或者 app 被关掉了</span></div><button class="btn sm primary" data-act="asr-resume">接着转</button></div>`);
-  return `<div class="panel asr-run" role="status"><div class="small muted" style="margin-bottom:4px">正在转写和排队的</div>${rows.join("")}</div>`;
+    rows.push(`<div class="asr-job"><span class="asr-spin" aria-hidden="true"></span><div class="grow"><b>${esc(cur.kind === "load" ? "识别模型" : cur.label || "录音")}</b><span>${esc(what)}</span></div>${cur.kind === "load" ? "" : `<div class="asr-btns"><button class="btn sm ghost" data-act="asr-cancel" data-id="${cur.id}">取消</button></div>`}</div>`); }
+  q.forEach((j, i) => { const ahead = i + (cur ? 1 : 0); rows.push(`<div class="asr-job"><span class="asr-dot" aria-hidden="true"></span><div class="grow"><b>${esc(j.label || "录音")}</b><span>${ASR.paused ? "已暂停" : ahead ? `排队中，前面还有 ${ahead} 段` : "排队中，马上开始"}</span></div><div class="asr-btns"><button class="btn sm ghost" data-act="asr-cancel" data-id="${j.id}">取消</button></div></div>`); });
+  if (left.length) rows.push(`<div class="asr-job"><span class="asr-dot" aria-hidden="true"></span><div class="grow"><b>上次没转完的 ${left.length} 段</b><span>页面刷新了，或者 app 被关掉了</span></div><div class="asr-btns"><button class="btn sm primary" data-act="asr-resume">接着转</button><button class="btn sm ghost" data-act="asr-drop">不要了</button></div></div>`);
+  const ctl = cur && cur.kind !== "load" || q.length ? (ASR.paused ? `<button class="btn sm primary" data-act="asr-unpause">继续</button>` : `<button class="btn sm" data-act="asr-pauseall">全部暂停</button>`) : "";
+  return `<div class="panel asr-run" role="status"><div class="asr-head"><span class="small muted">正在转写和排队的</span>${ctl}</div>${ASR.paused ? `<p class="small muted" style="margin:2px 0 4px">已暂停：排着的先不转；练习里的识别照常。</p>` : ""}${rows.join("")}</div>`;
 }
-const asrSig = () => [ASR.cur && ASR.cur.id, ASR.q.map(j => j.id).join(","), (S.asrDocs || []).length, (S.asrDocs || []).filter(d => d.status === "done").length, (S.asrQ || []).length].join("|");
+const asrSig = () => [!!ASR.paused, ASR.cur && ASR.cur.id, ASR.q.map(j => j.id).join(","), (S.asrDocs || []).length, (S.asrDocs || []).filter(d => d.status === "done").length, (S.asrQ || []).length].join("|");
 let ASR_VIEW_T = 0;
 function asrViewTick(){ clearInterval(ASR_VIEW_T); let sig = asrSig();
   ASR_VIEW_T = setInterval(() => { const t = UI.top(); if (!t || t.name !== "asr"){ clearInterval(ASR_VIEW_T); return; }
     const s2 = asrSig(); if (s2 !== sig){ sig = s2; UI.render(); return; }   /* 开始转、转好了、排队变了：整页重画（转好的出现在下面） */
     const box = document.getElementById("asrRun"); if (box) box.innerHTML = asrRunHTML(); }, 1000); }
+/* v1.80.14：取消某一段、全部暂停 / 继续 */
+ACT["asr-cancel"] = async el => { const id = el.dataset.id, isCur = !!(ASR.cur && ASR.cur.id === id), j = isCur ? ASR.cur : ASR.q.find(x => x.id === id);
+  if (isCur && !await sheet("这一段不转了？", `已经转了 ${asrFmtDur((Date.now() - ASR.curT) / 1000)}，不转以后要转的话得从头开始。原来的录音不受影响。`, "不转了", true)) return;
+  if (ASR.cancel(id)) toast(`取消了：${(j && j.label) || "这一段"}`); UI.render(); };
+ACT["asr-pauseall"] = async () => {
+  if (ASR.cur && !ASR.cur.quiet && ASR.cur.kind !== "load"){
+    if (!await sheet("全部暂停？", `正在转的“${ASR.cur.label}”会停下，放回最前面；继续的时候它要从头转（已经转了 ${asrFmtDur((Date.now() - ASR.curT) / 1000)}）。排着的也先不转。`, "暂停")) return;
+    ASR.pauseCur(); } else ASR.setPaused(true);
+  toast("暂停了：点“继续”接着转"); UI.render(); };
+ACT["asr-unpause"] = () => { ASR.setPaused(false); toast("接着转"); UI.render(); };
 /* “发给 AI 分析”：日记全是自己说的，模拟面试、彩排是一段回答，别的录音可能有好几个人；导入码都放进“录音整理” */
 function asrPrompt(d){ const k = asrDocKind(d), t = String(d.text || "").slice(0, 12000), ty = typeof aiTypes === "function" ? `类型只能从这些里选：${aiTypes()}。` : "";
   const code = `最后在一个代码块里给我导入码，第一行写“题库 | ${ASR_DECK}”。`;
@@ -23672,6 +23833,64 @@ Object.assign(I18N_EN, {
  "正在转写……转好了会提醒你。": "Transcribing… You'll get a note when it's done.",
  "排队中，转好了会提醒你。": "Waiting. You'll get a note when it's done.",
  "彩排": "Rehearsal"
+});
+
+/* v1.80.14：转写的取消、暂停 */
+Object.assign(I18N_EN, {
+ "全部暂停": "Pause all",
+ "这一段不转了？": "Stop transcribing this one?",
+ "已经转了 {0}，不转以后要转的话得从头开始。原来的录音不受影响。": "It has been running for {0}. If you stop, it will start over next time. The original recording isn't affected.",
+ "全部暂停？": "Pause everything?",
+ "正在转的“{0}”会停下，放回最前面；继续的时候它要从头转（已经转了 {1}）。排着的也先不转。": "“{0}” will stop and go back to the front of the line. When you continue, it starts over (it has run for {1}). The rest will wait too.",
+ "暂停了：点“继续”接着转": "Paused. Tap “Continue” to go on.",
+ "取消了：{0}": "Cancelled: {0}",
+ "已暂停": "Paused",
+ "已暂停：排着的先不转；练习里的识别照常。": "Paused: the waiting ones won't start. Speech recognition in practice still works."
+});
+
+/* v1.80.15：认词快练 */
+Object.assign(I18N_EN, {
+ "认词快练": "Quick word recognition",
+ "看英文，几秒内想出意思": "See the English, get the meaning in a few seconds",
+ "该复习 {n} 个": "{n} to review",
+ "今天还能学 {n} 个新的": "{n} new ones left today",
+ "已掌握 {n} / {n}": "Mastered {n} / {n}",
+ "导入格式：认 | 英文 | 中文意思 | 备注（可选）。上面加一行“题库 | 名字”可以分组，同一个名字再导一次会更新，练习记录保留。": "Import format: 认 | English | meaning | note (optional). Add a line “题库 | name” above to group them. Importing the same name again updates it and keeps your progress.",
+ "看到英文，在倒计时结束前想出中文意思，再看答案。适合要“认得、读得快”的词和说法，比如测评题里的、阅读里的。": "See the English, think of the meaning before the countdown ends, then check the answer. Good for words and phrases you need to recognize fast, like those in assessments or reading.",
+ "还没有内容。在导入页贴这样的几行：": "Nothing here yet. Paste lines like these on the import page:",
+ "今天的 {n} 个新词学完了，该复习的也练完了。": "You've done today's {n} new ones, and the reviews too.",
+ "今天再多学 {n} 个新的": "Learn {n} more new ones today",
+ "该复习的都练完了。明天再来，或者提前复习一轮。": "Reviews are done. Come back tomorrow, or review ahead.",
+ "该复习的都练完了，新的也学完了。明天再来，或者提前复习一轮。": "Reviews and new ones are all done. Come back tomorrow, or review ahead.",
+ "提前复习 {n} 个": "Review {n} ahead",
+ "看到英文，在倒计时结束前想出意思（小声说出来更好），再看答案，照实选“认得”或“没认出”。没认出的这一轮会再出一次；认得的隔 1、3、7、14、30 天再出，要隔开几次都认得才算掌握。": "See the English and think of the meaning before the countdown ends (saying it quietly works even better). Then check the answer and pick “Got it” or “Missed” honestly. Missed ones come back once in the same round. The ones you get come back after 1, 3, 7, 14 and 30 days; you need to get them several times, spread out, before they count as mastered.",
+ "该复习": "To review",
+ "（今天还能学 {n}）": "({n} left today)",
+ "{n} 个一轮": "{n} per round",
+ "每轮几个": "Per round",
+ "开始（{n} 个）": "Start ({n})",
+ "{n} 个，已掌握 {n}": "{n} items, {n} mastered",
+ "删除“{0}”？": "Delete “{0}”?",
+ "里面的 {n} 个和它们的练习记录都会删掉。": "Its {n} items and their practice records will be deleted.",
+ "现在没有要练的": "Nothing to practice right now",
+ "这一轮结束了。": "This round is over.",
+ "这一轮练完了": "Round done",
+ "认得": "Got it",
+ "没认出": "Missed",
+ "（其中慢了 {n} 个）": "({n} slow)",
+ "平均 {n} 秒": "{n} s on average",
+ "平均 {n}.{n} 秒": "{n}.{n} s on average",
+ "没认出的（明天还会出）": "Missed (they'll come back tomorrow)",
+ "把没认出的再过一遍": "Go over the missed ones again",
+ "想出意思（小声说出来更好），再点看答案": "Think of the meaning (say it quietly if you can), then tap Show answer",
+ "时间到（限时 {n} 秒）：认出来了也算慢，明天再出": "Time's up ({n} s limit): even if you knew it, it counts as slow and comes back tomorrow",
+ "用了 {n}.{n} 秒（限时 {n} 秒）": "{n}.{n} s (limit {n} s)",
+ "用了 {n} 秒（限时 {n} 秒）": "{n} s (limit {n} s)",
+ "认得（但慢了）": "Got it (but slow)",
+ "认词 {n} 条（英语页 → 学 → 认词快练）": "{n} recognition items (English → Learn → Quick word recognition)",
+ "认词 {n}": "Recognition {n}",
+ "导入好了：认词 {n} 条。在英语页 → 学 → 认词快练": "Imported {n} recognition items. Find them in English → Learn → Quick word recognition",
+ "我的认词": "My recognition list"
 });
 
 /* 语言登记表：设置里的“界面语言”选项从这里来 */
