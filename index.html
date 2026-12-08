@@ -1271,7 +1271,7 @@ details>summary{cursor:pointer;font-weight:600;color:var(--ink2)}
 <button data-act="tab" data-v="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>我的</span></button>
 </nav>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script>window.__BUILD__={"pwa": true, "version": "1.80.15"};</script>
+<script>window.__BUILD__={"pwa": true, "version": "1.80.16"};</script>
 <script>
 const SCENE_SRC = {"day": "scenes/day.webp", "night": "scenes/night.webp", "garage": "scenes/garage.webp", "factory": "scenes/factory.webp", "forest": "scenes/forest.webp", "forestN": "scenes/forestN.webp", "gday": "scenes/gday.webp", "gnight": "scenes/gnight.webp", "gforest": "scenes/gforest.webp", "gforestN": "scenes/gforestN.webp", "amuse": "scenes/amuse.webp", "amuseN": "scenes/amuseN.webp", "moon": "scenes/moon.webp", "gas": "scenes/gas.webp", "gasN": "scenes/gasN.webp"};
 const SCENE_FRONT = {"day": "", "night": "", "garage": "", "factory": "", "forest": "", "forestN": "", "gday": "scenes/gday_front.webp", "gnight": "scenes/gnight_front.webp", "gforest": "scenes/gforest_front.webp", "gforestN": "scenes/gforestN_front.webp", "amuse": "scenes/amuse_front.webp", "amuseN": "scenes/amuseN_front.webp", "moon": "scenes/moon_front.webp", "gas": "scenes/gas_front.webp", "gasN": "scenes/gasN_front.webp"};
@@ -3118,7 +3118,7 @@ function mergeImports(list){
     for (const b of (r.bad || [])) out.bad.push(single ? b : `${name}：${typeof b === "number" ? `第 ${b} 行` : b}`);
     if (r.meta.date && !out.meta.date) out.meta.date = r.meta.date;
     out.meta.who.push(...r.meta.who); for (const d of r.meta.replace) if (!out.meta.replace.includes(d)) out.meta.replace.push(d);
-    if (r.planReplace) out.planReplace = true; if (r.planReplaceGrow) out.planReplaceGrow = true;
+    if (r.planReplace) out.planReplace = true; if (r.planReplaceGrow) out.planReplaceGrow = true; if (r.planReplaceEn) out.planReplaceEn = true;
   }
   return out;
 }
@@ -3184,7 +3184,8 @@ function parseImport(text){
     }
     else if ((kind==="追问"||kind==="FU") && p[1] && p[2]){ res.follow.push({qid:p[1].toUpperCase(), text:p[2].trim(), ans:p.slice(3).join(" | ").trim()}); }
     else if ((kind==="计划"||kind==="PLAN") && /^(替换|replace)$/i.test(String(p[1] || "").trim())){ res.planReplace = true; }
-    else if ((kind==="计划"||kind==="PLAN") && /^(替换成长|replace\s*growth)$/i.test(String(p[1] || "").trim())){ res.planReplaceGrow = true; }   /* v1.69.0：只替换没做的求职、生活计划 */
+    else if ((kind==="计划"||kind==="PLAN") && /^(替换成长|replace\s*growth)$/i.test(String(p[1] || "").trim())){ res.planReplaceGrow = true; }
+    else if ((kind==="计划"||kind==="PLAN") && /^(替换英语|replace\s*english)$/i.test(String(p[1] || "").trim())){ res.planReplaceEn = true; }   /* v1.80.16：只换没做完的英语计划（求职、生活的不动） */   /* v1.69.0：只替换没做的求职、生活计划 */
     else if ((kind==="计划"||kind==="PLAN") && p[1] && p[3]){ if (/^\d{4}-\d{2}-\d{2}$/.test(p[1].trim())){ const act = (p[4]||"").trim(), area = growArea(act); const x = {date:p[1].trim(), cue:(p[2]||"").trim(), text:p[3].trim(), act: area && area !== "english" ? "" : act}; if (area && area !== "english") x.area = area; if ((p[5]||"").trim()) x.ifthen = p.slice(5).join(" | ").trim(); res.plan.push(x); } else res.bad.push(line); }
     else if ((kind==="成长目标"||kind==="GOAL") && growArea(p[1]) && +p[2] > 0){ res.growGoals.push({a:growArea(p[1]), n:Math.round(+p[2])}); }
     else if ((kind==="成长行动"||kind==="ACTION") && growArea(p[1]) && (p[2]||"").trim()){ res.growActs.push({a:growArea(p[1]), name:p[2].trim().slice(0, 60), xp:Math.max(0, Math.min(100, Math.round(+p[3] || 0))), skill:(p[4]||"").trim().slice(0, 12)}); }
@@ -6530,7 +6531,7 @@ VIEWS.callrev = {
 };
 
 /* ---------- 我的计划：写成“什么时候 → 做什么”；链接了练习的，做完自动打勾 ---------- */
-const PLAN_ACTS = [["","不链接练习"],["phone","模拟一场电话初筛"],["basic","模拟一场基本面试"],["tech","模拟一场技术面试"],["concept","基础概念快答"],["quick","3 分钟练习"],["std","10 分钟练习"],["deep","20 分钟练习"],["listen","听力快练"],["words","练单词"],["hands","耳机模式"],
+const PLAN_ACTS = [["","不链接练习"],["rk","认词快练"],["phone","模拟一场电话初筛"],["basic","模拟一场基本面试"],["tech","模拟一场技术面试"],["concept","基础概念快答"],["quick","3 分钟练习"],["std","10 分钟练习"],["deep","20 分钟练习"],["listen","听力快练"],["words","练单词"],["hands","耳机模式"],
   ["call","来电模拟"],["free","反射训练"],["dialogs","情景对话"],["journal","语音日记"],["write:reply","写作：回复消息"],["write:mail","写作：写邮件"],["chunks","常用语块"],["errlog","看错误档案"],["dtalk:iv","对话练习（面试官）"],["dtalk:cc","对话练习（Coffee chat）"],["dboss:432","三遍提速战"],["pron","发音"],["read","阅读"],["react","接话练习"],["slang","听懂俚语"]];
 function planActLabel(a){ if (!a) return ""; if (/^dtalk:cc:/.test(a)) return "对话练习（Coffee chat：" + dbPersona(a.slice(9)) + "）"; if (a.startsWith("solo:")) return "单题彩排：" + ((QBY[a.slice(5)] || {}).zh || a.slice(5)); if (a.startsWith("read:")) return "跟读参考回答：" + ((QBY[a.slice(5)] || {}).zh || a.slice(5)); return (PLAN_ACTS.find(x => x[0] === a) || ["", ""])[1]; }
 function planAutoDone(act){ if (!act) return; const d = today(); let n = 0; for (const x of (S.plan || [])) if (x.date === d && !x.done && x.act === act){ x.done = true; n++; } if (n){ save(); toast("计划里的一项完成了 ✓"); } }
@@ -6615,7 +6616,7 @@ ACT["plan-go"] = el => {
       if (c === "game"){ S.settings.goal = a; save(); return ACT["start-game"]({dataset:{}}); }
       return startSession(a, {}, {quick:"3 分钟练习", std:"10 分钟练习", deep:"20 分钟练习"}[a]); })();
   }
-  if (a === "listen") return ACT["listen-go"](); if (a === "words") return ACT["words-go"](); if (a === "hands") return UI.nav("hands");
+  if (a === "listen") return ACT["listen-go"](); if (a === "words") return ACT["words-go"](); if (a === "hands") return UI.nav("hands"); if (a === "rk") return UI.nav("rk");
   if (a === "call") return UI.nav("callsetup"); if (["free", "dialogs", "journal", "chunks", "errlog", "pron", "read", "react", "slang"].includes(a)) return UI.nav(a);
   if (a.startsWith("write:")) return UI.nav("write", {m:a.slice(6)});
   if (a.startsWith("dtalk:")){ const [m, ...p] = a.slice(6).split(":"); return dbStart(m, p.join(":") || (m === "cc" ? "*" : ""), false); }
@@ -7372,7 +7373,7 @@ ACT["imp-preview"] = () => {
   $("#impOut").innerHTML = `<div class="panel" style="margin-top:12px"><h3>读到了</h3><ul class="issues">
     ${srcSum}${decks.length ? `<li>题库：${decks.map(esc).join("，")}</li>` : ""}
     ${r.cards.length || !(r.rk || []).length ? `<li>卡片 ${r.cards.length} 张（反射卡 ${by("r")}，找错 ${by("f")}，听力 ${by("l")}）${dup ? `，其中 ${dup} 张已经有了，会更新` : ""}</li>` : ""}${(r.rk || []).length ? `<li>认词 ${r.rk.length} 条（英语页 → 学 → 认词快练）</li>` : ""}
-    ${r.questions.length ? `<li>面试题 ${r.questions.length} 道，追问 ${r.follow.length} 个</li>` : ""}${r.plan.length ? `<li>计划 ${r.plan.length} 项${r.planReplace ? "（会替换所有没做完的计划）" : r.planReplaceGrow ? "（会替换没做完的求职、生活计划，英语的不动）" : ""}</li>` : ""}${(r.growGoals || []).length ? `<li>成长目标 ${r.growGoals.length} 项</li>` : ""}${(r.growActs || []).length ? `<li>记一笔的选项 ${r.growActs.length} 项</li>` : ""}${(r.growSkills || []).length ? `<li>技能 ${r.growSkills.length} 个</li>` : ""}${r.alts.length ? `<li>确认算对的说法 ${r.alts.length} 条</li>` : ""}
+    ${r.questions.length ? `<li>面试题 ${r.questions.length} 道，追问 ${r.follow.length} 个</li>` : ""}${r.plan.length ? `<li>计划 ${r.plan.length} 项${r.planReplace ? "（会替换所有没做完的计划）" : r.planReplaceGrow ? "（会替换没做完的求职、生活计划，英语的不动）" : r.planReplaceEn ? "（会替换没做完的英语计划，求职、生活的不动）" : ""}</li>` : ""}${(r.growGoals || []).length ? `<li>成长目标 ${r.growGoals.length} 项</li>` : ""}${(r.growActs || []).length ? `<li>记一笔的选项 ${r.growActs.length} 项</li>` : ""}${(r.growSkills || []).length ? `<li>技能 ${r.growSkills.length} 个</li>` : ""}${r.alts.length ? `<li>确认算对的说法 ${r.alts.length} 条</li>` : ""}
     <li>面试回答 ${r.answers.length} 条，要点 ${r.keys.length} 条</li>${(r.apps || []).length ? `<li>投递 ${r.apps.length} 份（新的 ${appNew}，已有的会更新）</li>` : ""}${(r.qtags || []).length ? `<li>题目标签 ${r.qtags.length} 条（优先级、方向）</li>` : ""}${(r.checks || []).length ? `<li>待确认 ${r.checks.length} 条（确认前，相关的题不算达标）</li>` : ""}${(r.real || []).length ? `<li>真题 ${r.real.length} 道</li>` : ""}${(r.explains || []).length ? `<li>讲解 ${r.explains.length} 条（知识卡翻过来能看到）</li>` : ""}${(r.zhs || []).length ? `<li>中文意思 ${r.zhs.length} 条（看不懂英文回答时可以对照）</li>` : ""}${(r.jds || []).length ? `<li>JD 原文 ${r.jds.length} 份（对上投递 ${r.jds.filter(x => jobMatchApp(x.co, x.role)).length} 份；对不上的会跳过）</li>` : ""}${(r.skills || []).length ? `<li>技能证据 ${r.skills.length} 项（JD 高频要求里用）</li>` : ""}${(r.debriefs || []).length ? `<li>真实面试复盘 ${r.debriefs.length} 场（被问到的题 ${r.debriefs.reduce((n, d) => n + d.qs.length, 0)} 道）</li>` : ""}${(r.errStats || []).length ? `<li>错误统计 ${r.errStats.length} 类（记进错误档案）</li>` : ""}${(r.articles || []).length ? `<li>文章 ${r.articles.length} 篇（在“阅读”里）</li>` : ""}${(r.slang || []).length ? `<li>俚语 ${r.slang.length} 句（在“听懂俚语”里）</li>` : ""}${r.cards.some(c => c.t === "w") ? `<li>其中单词 ${r.cards.filter(c => c.t === "w").length} 个</li>` : ""}${(r.meta.replace || []).length ? `<li>会替换旧版：${esc(r.meta.replace.join("、"))}（新版里没有的旧卡片会删掉；没改过的句子，练习记录保留）</li>` : ""}
     ${r.meta.date ? `<li>面试日期：${esc(r.meta.date)}</li>` : ""}${who ? `<li>面试官：${esc(who.name)}${who.company ? "，" + esc(who.company) : ""}</li>` : ""}
     ${r.bad.length ? `<li>看不懂、会跳过的：${esc(badTxt)}</li>` : ""}</ul>
@@ -7403,7 +7404,8 @@ ACT["imp-apply"] = () => {
     if (!mine || mine === prev || x.fromRef){ x.text = a.text; x.fromRef = true; x.updated = Date.now(); } }
   for (const k of r.keys){ const x = ans(k.qid); x.keys = k.keys; }
   S.plan = S.plan || []; if (r.planReplace) S.plan = S.plan.filter(x => x.done || x.addon);   /* 单独的计划（学音标）不被替换 */
-  if (r.planReplaceGrow){ const d0 = today(); S.plan = S.plan.filter(x => !(x.area && !x.done && x.date >= d0)); }   /* v1.69.0：计划 | 替换成长——只换今天起没做的求职、生活计划 */
+  if (r.planReplaceGrow){ const d0 = today(); S.plan = S.plan.filter(x => !(x.area && !x.done && x.date >= d0)); }
+  if (r.planReplaceEn) S.plan = S.plan.filter(x => x.done || x.addon || (x.area && x.area !== "english"));   /* v1.80.16：计划 | 替换英语：没做完的英语计划（包括过期没做的）都换掉 */   /* v1.69.0：计划 | 替换成长——只换今天起没做的求职、生活计划 */
   for (const x of r.plan){ if (!S.plan.some(y => y.date === x.date && y.text === x.text)){ const y = {id:"p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date:x.date, cue:x.cue, text:x.text, act:x.act, done:false, ts:Date.now()}; if (x.area) y.area = x.area; if (x.ifthen) y.ifthen = x.ifthen; S.plan.push(y); } }
   if (typeof growApplyImport === "function") growApplyImport(r);
   if (typeof jobApplyImport === "function") jobApplyImport(r);
@@ -23891,6 +23893,11 @@ Object.assign(I18N_EN, {
  "认词 {n}": "Recognition {n}",
  "导入好了：认词 {n} 条。在英语页 → 学 → 认词快练": "Imported {n} recognition items. Find them in English → Learn → Quick word recognition",
  "我的认词": "My recognition list"
+});
+
+/* v1.80.16：计划 | 替换英语 */
+Object.assign(I18N_EN, {
+ "（会替换没做完的英语计划，求职、生活的不动）": "(replaces unfinished English plans; job and life plans stay)"
 });
 
 /* 语言登记表：设置里的“界面语言”选项从这里来 */
