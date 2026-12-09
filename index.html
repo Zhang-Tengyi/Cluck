@@ -1251,6 +1251,12 @@ i.lbl{font-style:normal}
 .rk-stat{display:flex;flex-wrap:wrap;gap:6px 16px}
 .rk-pre{white-space:pre-wrap;margin:6px 0 0;font-size:13px}
 
+/* v1.80.17：认词快练的读音、音标 */
+.rk-run .rk-ipa{text-align:center;margin:-8px 4px 6px}
+.rk-run .rk-zh + .rk-ipa{margin-top:0}
+.rk-say{display:flex;justify-content:center;gap:8px;margin:2px 0 14px}
+.rk-run .rk-zh.en{font-size:22px}
+
 .has-ai-only{display:none!important}
 .has-ai .has-ai-only{display:inline-flex!important}
 code{font-size:12.5px;background:var(--surface2);padding:1px 5px;border-radius:5px;word-break:break-all}
@@ -1271,7 +1277,7 @@ details>summary{cursor:pointer;font-weight:600;color:var(--ink2)}
 <button data-act="tab" data-v="me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>我的</span></button>
 </nav>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script>window.__BUILD__={"pwa": true, "version": "1.80.16"};</script>
+<script>window.__BUILD__={"pwa": true, "version": "1.80.17"};</script>
 <script>
 const SCENE_SRC = {"day": "scenes/day.webp", "night": "scenes/night.webp", "garage": "scenes/garage.webp", "factory": "scenes/factory.webp", "forest": "scenes/forest.webp", "forestN": "scenes/forestN.webp", "gday": "scenes/gday.webp", "gnight": "scenes/gnight.webp", "gforest": "scenes/gforest.webp", "gforestN": "scenes/gforestN.webp", "amuse": "scenes/amuse.webp", "amuseN": "scenes/amuseN.webp", "moon": "scenes/moon.webp", "gas": "scenes/gas.webp", "gasN": "scenes/gasN.webp"};
 const SCENE_FRONT = {"day": "", "night": "", "garage": "", "factory": "", "forest": "", "forestN": "", "gday": "scenes/gday_front.webp", "gnight": "scenes/gnight_front.webp", "gforest": "scenes/gforest_front.webp", "gforestN": "scenes/gforestN_front.webp", "amuse": "scenes/amuse_front.webp", "amuseN": "scenes/amuseN_front.webp", "moon": "scenes/moon_front.webp", "gas": "scenes/gas_front.webp", "gasN": "scenes/gasN_front.webp"};
@@ -2594,7 +2600,11 @@ function compareSaid0(target, alts, said){
   /* 没对上，但听起来和正确说法很像：很可能是识别听错了 */
   /* 差别里有语法上的（-s、-ed、be 动词这些），就是真的错，不算“识别听错了” */
   const dels = ops.filter(o => o.op === "del" && o.a).map(o => o.a), inss = ops.filter(o => o.op === "ins" && o.b).map(o => o.b);
-  const gram = ops.some(o => o.op === "sub" && o.a && o.b && GRAM_SUB.has(classifySub(o.a, o.b))) || dels.some(a => inss.some(b => GRAM_SUB.has(classifySub(a, b)))) || notes0.some(n => GRAM_NOTE.has(n.k));
+  /* v1.80.17：重新配对（pairGaps）之前，microcontrollers 可能先对上了 the、microcontroller 成了多说的词，看不出少了 -s，于是把语法错误当成了“识别听错”。
+     现在配对前后两版都查，而且参考说法里没对上的词和你多说的词交叉配一遍，有单复数、时态这类词形关系的就算语法差别 */
+  const gramIn = os => { const rA = os.filter(o => (o.op === "del" || o.op === "sub") && o.a).map(o => o.a), sB = os.filter(o => (o.op === "ins" || o.op === "sub") && o.b).map(o => o.b);
+    return os.some(o => o.op === "sub" && o.a && o.b && GRAM_SUB.has(classifySub(o.a, o.b))) || rA.some(a => sB.some(b => a !== b && GRAM_SUB.has(classifySub(a, b)))); };
+  const gram = gramIn(ops) || gramIn(best.ops || []) || dels.some(a => inss.some(b => GRAM_SUB.has(classifySub(a, b)))) || notes0.some(n => GRAM_NOTE.has(n.k)) || (best.notes || []).some(n => GRAM_NOTE.has(n.k));
   if (best.level === "off" && said && !gram){
     let sim = 0; for (const c of [target].concat(alts || [])) sim = Math.max(sim, soundSim(c, said));
     best.soundSim = sim;
@@ -2608,6 +2618,8 @@ const GRAM_NOTE = new Set(["be", "tense", "to", "poss"]);
 const G_THIRD = new Set(["he","she","it","this","that","who","everyone","everybody","someone","somebody","nobody"]);
 const G_PL = new Set(["two","three","four","five","six","seven","eight","nine","ten","twenty","many","some","all","these","those","few","several","of","both","lots","kinds","types","sorts"]);
 const G_NOS = new Set(["i","you","we","they"]);
+const S_NOUN_PV = new Set(["for","with","in","on","at","from","about","to","into","by","without","between","among","like","than","under","over","through","across","around","after","before","during","toward","towards","per","the","my","your","his","her","our","their","its","no","any","other","such","more","most"]);
+const S_NOUN_WHY = "（说的是不止一个、或者一类东西，用复数）";
 function sRule(a, b, pv, pv2, poss){
   const need = a === b + "s" || a === b + "es" || (a.endsWith("ies") && b === a.slice(0, -3) + "y");
   /* 参考说法里这个词原本是所有格 's（master's）：比较时撇号去掉了，看起来像复数，其实是“……的” */
@@ -2617,6 +2629,8 @@ function sRule(a, b, pv, pv2, poss){
   if (need){
     if (G_PL.has(pv) || /^\d+$/.test(pv)) return {k:"plural", hint:"两个以上要用复数，名词加 -s", msg:`两个以上用复数，加 -s：${a}`};
     if (G_THIRD.has(pv) || singSubj) return {k:"agree", hint:"主语是 he / she / it（一个人或一样东西），现在时动词要加 -s", msg:`主语是 he / she / it（一个人或一样东西），现在时动词要加 -s：${a}`};
+    /* v1.80.17：前面是介词或者 the、my 这类限定词，这个词一定是名词：只讲复数（以前 firmware for microcontrollers 也写“主语是 he / she / it 时，动词也加 -s”） */
+    if (S_NOUN_PV.has(pv)) return {k:"plural", hint:`${b} 的词尾少了 -s${S_NOUN_WHY}`, msg:`这里要加 -s：${a}${S_NOUN_WHY}`};
     return {k:"plural", hint:`${b} 的词尾少了 -s（复数名词加 -s；主语是 he / she / it 时，现在时动词也加 -s）`, msg:`这里要加 -s：${a}（复数名词加 -s；主语是 he / she / it 时，现在时动词也加 -s）`};
   }
   if (G_NOS.has(pv)) return {k:"agree", hint:"主语是 I / you / we / they，动词不加 -s", msg:`主语是 I / you / we / they，动词不加 -s：${a}`};
@@ -4688,7 +4702,7 @@ VIEWS.rk = { tab:"home",
     const none = st.fresh && !nl ? `<p class="panel small">今天的 ${RK_NEW + (R.day.extra || 0)} 个新词学完了，该复习的也练完了。</p><button class="btn block" data-act="rk-more">今天再多学 20 个新的</button>`
       : `<p class="panel small">该复习的都练完了${st.fresh ? "" : "，新的也学完了"}。明天再来，或者提前复习一轮。</p>${st.total - st.fresh ? `<button class="btn block" data-act="rk-ahead">提前复习 ${Math.min(size, st.total - st.fresh)} 个</button>` : ""}`;
     return `<div class="wrap">${backBtn()}<h2>认词快练</h2>
-      <p class="muted small" style="margin:4px 0 10px">看到英文，在倒计时结束前想出意思（小声说出来更好），再看答案，照实选“认得”或“没认出”。没认出的这一轮会再出一次；认得的隔 1、3、7、14、30 天再出，要隔开几次都认得才算掌握。</p>
+      <p class="muted small" style="margin:4px 0 10px">看到英文，在倒计时结束前想出意思（小声说出来更好），再看答案，照实选“认得”或“没认出”。没认出的这一轮会再出一次；认得的隔 1、3、7、14、30 天再出，要隔开几次都认得才算掌握。看答案以后可以点喇叭听读音，单个词还会显示音标。</p>
       ${decks.length > 1 ? `<div class="chips" style="margin-bottom:10px">${chips}</div>` : ""}
       <div class="panel small rk-stat"><span>该复习 <b>${st.due}</b></span><span>新的 <b>${st.fresh}</b>（今天还能学 ${nl}）</span><span>已掌握 <b>${st.mastered}</b> / ${st.total}</span></div>
       <div class="seg" role="group" aria-label="每轮几个" style="margin:12px 0">${[10, 20, 30].map(k => `<button class="${size === k ? "on" : ""}" data-act="rk-size" data-v="${k}" aria-pressed="${size === k}">${k} 个一轮</button>`).join("")}</div>
@@ -4703,11 +4717,28 @@ ACT["rk-more"] = () => { const R = rkData(); R.day.extra = (R.day.extra || 0) + 
 ACT["rk-del"] = async el => { const d = el.dataset.v, R = rkData(), ids = Object.keys(R.items).filter(id => (R.items[id].deck || "我的认词") === d);
   if (!await sheet(`删除“${d}”？`, `里面的 ${ids.length} 个和它们的练习记录都会删掉。`, "删除", true)) return;
   for (const id of ids){ delete R.items[id]; delete R.prog[id]; } if (L.rkDeck === d){ L.rkDeck = ""; saveLocal(); } save(); toast("删掉了"); UI.render(); };
+/* v1.80.17：看答案以后能听读音、看音标。看答案之前一直静音：这一步练的是看到就认出来（测评也是看题），先读出来就成了听力题。
+   不自动读：每题多一两秒，在外面也不方便放声音；点了才读，跟着 app 的声音设置（muted：不方便说话、又关了声音）就不显示喇叭。
+   答案是英文的（类比、找不同、填空、拼写这几类题）读答案、查答案的音标；别的读英文那一面。音标只给单个词，用发音课里那一套（ipaLookup：CMU 美式发音词典，要联网，查过的存在本机） */
+const rkIsEn = t => /^[A-Za-z][A-Za-z'’ -]*$/.test(String(t || "").trim());
+function rkSayText(it){ return rkIsEn(it.zh) ? String(it.zh).trim() : String(it.en || "").replace(/_{2,}/g, " ").replace(/\s+/g, " ").trim(); }
+function rkIpaWord(it){ const w = rkIsEn(it.zh) ? String(it.zh).trim() : String(it.en || "").trim(); return /^[A-Za-z][A-Za-z'’-]*$/.test(w) ? w : ""; }
+function rkSayBtns(text){ if (!text || muted()) return ""; return `<div class="rk-say"><button class="btn sm ghost say-b" data-act="say" data-text="${esc(text)}" aria-label="读一遍">${ICON.speak}原速</button><button class="btn sm ghost say-b" data-act="say" data-slow="1" data-text="${esc(text)}" aria-label="慢速读一遍">${ICON.speak}慢速</button></div>`; }
+function rkTtsStop(){ try { if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) TTS.cancel(); } catch (e) {} }   /* 没在读时不去取消（安卓刚取消完马上读会吞掉那一句） */
+/* 这一轮要用到的单个词，开始时在后台按顺序查好音标（查过的跳过；连着两个查不到，多半是没联网，就不查了） */
+let RK_IPA_TOK = 0;
+async function rkIpaPrefetch(ids){ const tok = ++RK_IPA_TOK; if (typeof ipaLookup !== "function") return; const R = rkData(); let fail = 0;
+  for (const id of ids){ if (tok !== RK_IPA_TOK) return; const it = R.items[id], w = it && rkIpaWord(it); if (!w || (S.ipa || {})[w.toLowerCase()]) continue;
+    let r = null; try { r = await ipaLookup(w); } catch (e) { r = null; } fail = r ? 0 : fail + 1; if (fail >= 2) return; } }
+/* 答案页的音标：查过的马上显示；没查过的现查，查不到就什么都不显示（不像单词弹窗那样提示要联网，免得每张卡都多一行） */
+async function rkIpaFill(w, el){ if (!el || !w) return; const c = (S.ipa || {})[w.toLowerCase()]; if (c){ el.innerHTML = ipaLineHTML(c); return; }
+  if (typeof ipaLookup !== "function") return; let r = null; try { r = await ipaLookup(w); } catch (e) { r = null; }
+  if (el.isConnected) el.innerHTML = r ? ipaLineHTML(r) : ""; }
 /* 一轮：RKS = {ids, i, phase:"ask"/"show", t0, limit, late, ms, again:Set, res:[]} */
 let RKS = null;
 function rkStart(ahead){ const R = rkData(), tn = dnum(today()), ids = K.rkPick(R.items, R.prog, tn, {size:L.rkSize || 20, newLeft:rkNewLeft(), deck:rkCurDeck(), ahead:!!ahead});
   if (!ids.length){ toast("现在没有要练的"); return; }
-  RKS = {ids, i:0, phase:"ask", again:new Set(), res:[], t0:0, limit:0, late:false, ms:0}; UI.nav("rkrun"); }
+  RKS = {ids, i:0, phase:"ask", again:new Set(), res:[], t0:0, limit:0, late:false, ms:0}; rkIpaPrefetch(ids); UI.nav("rkrun"); }
 ACT["rk-go"] = () => rkStart(false);
 ACT["rk-ahead"] = () => rkStart(true);
 function rkClear(){ if (RKS && RKS.timer){ clearTimeout(RKS.timer); RKS.timer = 0; } }
@@ -4717,7 +4748,7 @@ function rkShow(late){ if (!RKS || RKS.phase !== "ask") return; rkClear(); RKS.p
 function rkGradeNow(kind){ if (!RKS || RKS.phase !== "show") return; const R = rkData(), id = RKS.ids[RKS.i], tn = dnum(today()), was = R.prog[id];
   const res = kind === "miss" ? "miss" : RKS.late ? "slow" : "fast";
   R.prog[id] = K.rkGrade(was, res, tn); if (!was) R.day.n = (R.day.n || 0) + 1;
-  RKS.res.push({id, res, ms:RKS.ms});
+  RKS.res.push({id, res, ms:RKS.ms}); rkTtsStop();
   if (res === "miss" && !RKS.again.has(id)){ RKS.again.add(id); RKS.ids.splice(Math.min(RKS.ids.length, RKS.i + 5), 0, id); }   /* 隔几个再出一次（只再出一次） */
   save(); RKS.i++; RKS.phase = RKS.i < RKS.ids.length ? "ask" : "end"; UI.render(); }
 ACT["rk-show"] = () => rkShow(false);
@@ -4734,7 +4765,7 @@ VIEWS.rkrun = { tab:"home",
       const missed = [...new Set(RKS.res.filter(x => x.res === "miss").map(x => x.id))];
       return `<div class="wrap">${backBtn()}<h2>这一轮练完了</h2>
         <div class="panel rk-stat"><span>认得 <b>${ok}</b>${slow ? `（其中慢了 ${slow} 个）` : ""}</span><span>没认出 <b>${miss}</b></span><span>平均 ${avg} 秒</span></div>
-        ${missed.length ? `<div class="sec-title">没认出的（明天还会出）</div><div class="list">${missed.map(id => { const it = R.items[id] || {}; return `<div class="li"><div class="grow"><b class="en">${esc(it.en || "")}</b><span data-noi18n>${esc(it.zh || "")}</span></div></div>`; }).join("")}</div>
+        ${missed.length ? `<div class="sec-title">没认出的（明天还会出）</div><div class="list">${missed.map(id => { const it = R.items[id] || {}; const t = rkSayText(it); return `<div class="li"><div class="grow"><b class="en">${esc(it.en || "")}</b><span data-noi18n>${esc(it.zh || "")}</span></div>${t && !muted() ? `<button class="btn sm ghost" data-act="say" data-text="${esc(t)}" aria-label="读一遍">${ICON.speak}</button>` : ""}</div>`; }).join("")}</div>
           <button class="btn block" style="margin-top:12px" data-act="rk-again">把没认出的再过一遍</button>` : ""}
         <div class="row-gap" style="margin-top:12px"><button class="btn primary" data-act="rk-go">再来一轮</button><button class="btn" data-act="back">返回</button></div></div>`; }
     const id = RKS.ids[RKS.i], it = R.items[id] || {en:"", zh:""}, n = RKS.ids.length;
@@ -4745,14 +4776,15 @@ VIEWS.rkrun = { tab:"home",
       <p class="small muted rk-hint">想出意思（小声说出来更好），再点看答案</p>
       <button class="btn primary block big" data-act="rk-show">看答案</button></div>`;
     const secs = (RKS.ms / 1000).toFixed(1), lim = (RKS.limit / 1000).toFixed(0);
+    const ansEn = rkIsEn(it.zh), say = rkSayBtns(rkSayText(it)), ipaW = rkIpaWord(it), ipa = ipaW ? `<div class="ipa-line rk-ipa" id="rkIpa" data-w="${esc(ipaW)}">${(S.ipa || {})[ipaW.toLowerCase()] ? ipaLineHTML(S.ipa[ipaW.toLowerCase()]) : ""}</div>` : "";
     return `<div class="wrap rk-run">${head}
-      <div class="rk-en en" data-noi18n>${esc(it.en)}</div>
-      <div class="rk-zh" data-noi18n>${esc(it.zh)}</div>${it.note ? `<div class="rk-note" data-noi18n>${esc(it.note)}</div>` : ""}
+      <div class="rk-en en" data-noi18n>${esc(it.en)}</div>${ansEn ? "" : ipa + say}
+      <div class="rk-zh${ansEn ? " en" : ""}" data-noi18n>${esc(it.zh)}</div>${ansEn ? ipa + say : ""}${it.note ? `<div class="rk-note" data-noi18n>${esc(it.note)}</div>` : ""}
       <p class="small muted rk-hint">${RKS.late ? `时间到（限时 ${lim} 秒）：认出来了也算慢，明天再出` : `用了 ${secs} 秒（限时 ${lim} 秒）`}</p>
       <div class="rk-btns"><button class="btn big" data-act="rk-miss">没认出</button><button class="btn primary big" data-act="rk-ok">${RKS.late ? "认得（但慢了）" : "认得"}</button></div></div>`;
   },
-  mount(){ if (RKS && RKS.phase === "ask") rkArm(); },
-  leave(){ rkClear(); }
+  mount(){ if (RKS && RKS.phase === "ask") rkArm(); const el = document.getElementById("rkIpa"); if (el && !el.innerHTML.trim()) rkIpaFill(el.dataset.w, el); },
+  leave(){ rkClear(); rkTtsStop(); }
 };
 function wordsTile(){
   const w = wordStats(); if (!w.total) return "";
@@ -23900,6 +23932,19 @@ Object.assign(I18N_EN, {
  "（会替换没做完的英语计划，求职、生活的不动）": "(replaces unfinished English plans; job and life plans stay)"
 });
 
+/* v1.80.17：认词快练的读音、音标 */
+Object.assign(I18N_EN, {
+ "看到英文，在倒计时结束前想出意思（小声说出来更好），再看答案，照实选“认得”或“没认出”。没认出的这一轮会再出一次；认得的隔 1、3、7、14、30 天再出，要隔开几次都认得才算掌握。看答案以后可以点喇叭听读音，单个词还会显示音标。": "See the English and think of the meaning before the countdown ends (saying it quietly works even better). Then check the answer and pick “Got it” or “Missed” honestly. Missed ones come back once in the same round. The ones you get come back after 1, 3, 7, 14 and 30 days; you need to get them several times, spread out, before they count as mastered. After the answer shows, tap the speaker to hear it; single words also show their IPA.",
+ "读一遍": "Play",
+ "慢速读一遍": "Play slowly",
+ "{n} 个音节，重音在第一个": "{n} syllables, stress on the 1st",
+ "{n} 个音节，重音在第二个": "{n} syllables, stress on the 2nd",
+ "{n} 个音节，重音在第三个": "{n} syllables, stress on the 3rd",
+ "{n} 个音节，重音在第四个": "{n} syllables, stress on the 4th",
+ "{n} 个音节，重音在第五个": "{n} syllables, stress on the 5th",
+ "{n} 个音节，重音在第六个": "{n} syllables, stress on the 6th"
+});
+
 /* 语言登记表：设置里的“界面语言”选项从这里来 */
 var I18N_LANGS = (typeof I18N_LANGS !== "undefined" && I18N_LANGS) || {};
 I18N_LANGS.en = {name:"English", dict:I18N_EN};
@@ -23977,6 +24022,7 @@ function i18nT(raw){
       [/^be 动词 (\S+) 用得不对$/, m => `The be-verb “${m[1]}” isn't right here`], [/^这里要用完成时 have，不是 (\S+)$/, m => `Use the perfect with have here, not “${m[1]}”`],
       [/^这件事已经发生了，(\S+) 要换成过去式(（它是不规则动词，不是加 -ed）)?$/, m => `This already happened: put “${m[1]}” in the past tense${m[2] ? " (it's irregular, not just -ed)" : ""}`],
       [/^这里是所有格 (\S+)'s（“……的”）$/, m => `A possessive here: ${m[1]}'s`], [/^(\S+) 的词尾少了 -s（复数名词加 -s；主语是 he \/ she \/ it 时，现在时动词也加 -s）$/, m => `“${m[1]}” is missing an -s (plural nouns take -s, and so do present-tense verbs after he / she / it)`],
+      [/^(\S+) 的词尾少了 -s（说的是不止一个、或者一类东西，用复数）$/, m => `“${m[1]}” is missing an -s (more than one, or a whole kind: use the plural)`],   /* v1.80.17：名词（前面是介词、the、my……）只讲复数 */
       [/^(\S+) 这里不加 -s$/, m => `No -s on “${m[1]}” here`],
       [/^要用上“(.+)”这个词，它以 (\S+) 开头$/, m => `Use the word for “${m[1]}”; it starts with ${m[2]}`],
       [/^(意思可能对了，但)?这张卡练的是“(.+)”里 (\S+) 开头的那个词（(\d+) 个(字母|词)），用上它再说一遍$/, m => `${m[1] ? "The meaning may be right, but this" : "This"} card practises the word for “${m[2]}” that starts with ${m[3]} (${m[4]} ${m[5] === "字母" ? "letters" : "words"}). Use it and say it again`],
